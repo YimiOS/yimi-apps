@@ -1,0 +1,17 @@
+[package]
+name = "yimi-screenshot"
+description = "Yimi 原生截图（GTK4 + yimi-capture）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+autobins = false
+
+[dependencies]
+tracing = "0.1"
+yimi-appkit = { path = "../appkit" }
+yimi-capture = { path = "../../../crates/capture" }
+
+[[bin]]
+name = "screenshot"
+path = "src/main.rs"

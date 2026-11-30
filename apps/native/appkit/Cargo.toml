@@ -1,0 +1,24 @@
+[package]
+name = "yimi-appkit"
+description = "Yimi 原生 GTK4 应用骨架：YimiApp/YimiWindow、Semi 近值主题、配置、日志、通用 UI"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "yimi_appkit"
+
+[[bin]]
+name = "yimi-appkit-demo"
+path = "src/bin/yimi-appkit-demo.rs"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
+libadwaita = { version = "0.9", features = ["v1_7", "gtk_v4_18"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+toml = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+yimi-platform = { path = "../../../crates/platform" }

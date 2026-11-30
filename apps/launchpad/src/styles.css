@@ -1,0 +1,285 @@
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--semi-color-text-0);
+  font-family:
+    'Noto Sans CJK SC',
+    'Noto Sans',
+    system-ui,
+    sans-serif;
+  font-size: 13px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.launchpad {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 48px 72px 28px;
+  background: linear-gradient(180deg, #14151b 0%, #0b0c10 100%);
+}
+
+.launchpad__header {
+  display: grid;
+  grid-template-columns: 1fr minmax(280px, 460px) 1fr;
+  align-items: center;
+  gap: 24px;
+  padding-bottom: 28px;
+}
+
+.launchpad__title.semi-typography {
+  margin: 0 0 2px;
+  color: var(--semi-color-text-0);
+}
+
+.launchpad__search {
+  justify-self: center;
+  width: 100%;
+}
+
+.launchpad__error {
+  padding: 0 0 12px;
+}
+
+.launchpad__content {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.launchpad__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(80px, 1fr));
+  gap: 22px 18px;
+  width: min(1120px, 100%);
+  padding: 8px 0 24px;
+}
+
+.launchpad__app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: var(--semi-border-radius-large);
+  color: var(--semi-color-text-0);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background var(--semi-transition_duration-fast) ease,
+    transform var(--semi-transition_duration-fast) ease;
+}
+
+.launchpad__app:hover {
+  background: rgba(255, 255, 255, 0.08);
+  transform: translateY(-2px);
+}
+
+.launchpad__icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+}
+
+.launchpad__icon img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+}
+
+.launchpad__fallback.semi-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--semi-border-radius-large);
+  background: var(--semi-color-primary-light-default);
+  color: var(--semi-color-primary);
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.launchpad__running {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 7px;
+  height: 7px;
+  border: 2px solid rgba(15, 16, 20, 0.9);
+  border-radius: 50%;
+  background: var(--semi-color-success);
+}
+
+.launchpad__name {
+  max-width: 120px;
+  overflow: hidden;
+  color: var(--semi-color-text-1);
+  font-size: 12px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launchpad__terminal {
+  color: var(--semi-color-text-3);
+  font-size: 10px;
+}
+
+.launchpad__footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 12px;
+}
+
+.launchpad__pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.launchpad__page-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--semi-color-text-3);
+  cursor: pointer;
+  transition:
+    background var(--semi-transition_duration-fast) ease,
+    transform var(--semi-transition_duration-fast) ease;
+}
+
+.launchpad__page-dot--active {
+  background: var(--semi-color-primary);
+  transform: scale(1.4);
+}
+
+.launchpad__folder-preview {
+  display: grid;
+  grid-template-columns: repeat(3, 17px);
+  grid-auto-rows: 17px;
+  gap: 3px;
+  align-content: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  box-sizing: border-box;
+  padding: 5px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  background: var(--semi-color-fill-0);
+}
+
+.launchpad__folder-mini {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--semi-color-fill-1);
+}
+
+.launchpad__folder-mini img {
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+  filter: none;
+}
+
+.launchpad__folder-initial {
+  color: var(--semi-color-text-2);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.launchpad__folder-more {
+  grid-column: span 3;
+  color: var(--semi-color-text-2);
+  font-size: 9px;
+  text-align: center;
+}
+
+.launchpad__folder-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: rgba(8, 9, 13, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.launchpad__folder-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(820px, 100%);
+  max-height: min(660px, 100%);
+  box-sizing: border-box;
+  padding: 20px 24px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-extra-large);
+  background: var(--semi-color-bg-0);
+  box-shadow: var(--semi-shadow-elevated);
+}
+
+.launchpad__folder-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.launchpad__folder-name.semi-input-wrapper {
+  width: min(280px, 100%);
+}
+
+.launchpad__grid--folder {
+  grid-template-columns: repeat(5, minmax(80px, 1fr));
+  width: 100%;
+  overflow-y: auto;
+  padding: 18px 0;
+}
+
+.launchpad__folder-drop {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px dashed var(--semi-color-border);
+  border-radius: var(--semi-border-radius-medium);
+  color: var(--semi-color-text-3);
+  font-size: 11px;
+  text-align: center;
+}
+
+.launchpad__kind {
+  margin-top: -3px;
+  color: var(--semi-color-primary);
+  font-size: 9px;
+  font-weight: 600;
+}

@@ -1,0 +1,5 @@
+# Cargo 生成
+/target/
+
+# Tauri 生成 —— capability 文件的补全 schema
+/gen/schemas

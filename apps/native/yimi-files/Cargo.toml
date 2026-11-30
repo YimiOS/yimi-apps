@@ -1,0 +1,20 @@
+[package]
+name = "yimi-files"
+description = "Yimi 原生文件管理器（GTK4 + GIO）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+autobins = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+tracing = "0.1"
+yimi-desktop-index = { path = "../../../crates/desktop-index" }
+yimi-appkit = { path = "../appkit" }
+yimi-platform = { path = "../../../crates/platform" }
+
+[[bin]]
+name = "files"
+path = "src/main.rs"

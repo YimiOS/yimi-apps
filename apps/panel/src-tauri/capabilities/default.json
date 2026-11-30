@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Yimi 顶栏的默认能力集",
+  "windows": [
+    "main",
+    "control"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

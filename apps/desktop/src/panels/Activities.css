@@ -1,0 +1,187 @@
+/*
+ * 活动概览。
+ *
+ * 遮罩直接用 Semi 自己的 `--semi-color-overlay-bg`（它就是 Semi 给「盖住
+ * 整个界面的一层」准备的语义色），配合背景模糊得到 GNOME 那种毛玻璃效果，
+ * 但不需要新造任何颜色。卡片本身是货真价实的 Semi 表面（bg-1/bg-2 + 边框
+ * + shadow-elevated），所以在浅色与深色主题下都成立。
+ */
+
+.activities {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-overview);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 40px 40px 20px;
+  background-color: var(--semi-color-overlay-bg);
+  backdrop-filter: blur(26px);
+  animation: activities-in var(--dsk-dur-normal) var(--dsk-ease-out);
+}
+
+@keyframes activities-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.activities__search {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.activities__scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.activities__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.activities__heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(var(--semi-white), 0.72);
+}
+
+.activities__count {
+  padding: 0 6px;
+  border-radius: var(--semi-border-radius-small);
+  background-color: rgba(var(--semi-white), 0.18);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 窗口卡片 ────────────────────────────────────────────────────────── */
+.activities__wins {
+  display: flex;
+  gap: 12px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+}
+
+.activities__win {
+  flex: 0 0 220px;
+  overflow: hidden;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  background-color: var(--semi-color-bg-2);
+  box-shadow: var(--semi-shadow-elevated);
+  cursor: pointer;
+  transition: transform var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.activities__win:hover {
+  transform: translateY(-2px);
+}
+
+.activities__win:focus-visible {
+  outline: 2px solid var(--semi-color-focus-border);
+  outline-offset: 2px;
+}
+
+.activities__win-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border-bottom: 1px solid var(--semi-color-border);
+  background-color: var(--semi-color-bg-1);
+}
+
+.activities__win-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--semi-color-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activities__win-close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--semi-border-radius-circle);
+  background-color: transparent;
+  color: var(--semi-color-text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.activities__win-close:hover {
+  background-color: var(--semi-color-fill-2);
+  color: var(--semi-color-text-0);
+}
+
+.activities__win-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 116px;
+  background-color: var(--semi-color-fill-0);
+}
+
+/* ── 应用网格 ────────────────────────────────────────────────────────── */
+.activities__apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+.activities__app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--semi-border-radius-large);
+  background-color: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.activities__app:hover {
+  background-color: rgba(var(--semi-white), 0.14);
+}
+
+.activities__app:focus-visible {
+  outline: 2px solid var(--semi-color-white);
+  outline-offset: 1px;
+}
+
+.activities__app-name {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--semi-color-white);
+  text-align: center;
+}
+
+/* 底部那条装饰性的「3 个工作区」缩略条已删除：窗口管理器只做单工作区，
+   留着它就是在暗示一个不存在的功能。 */

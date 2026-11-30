@@ -1,0 +1,34 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# JS
+node_modules
+dist
+dist-ssr
+*.local
+package-lock.json
+yarn.lock
+.pnpm-store/
+*.tsbuildinfo
+.turbo/
+
+# Rust / Tauri
+target/
+**/target/
+
+# Local run artifacts
+apps/native/.run/
+**/.run/
+tools/.shots/
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.swp

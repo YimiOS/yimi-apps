@@ -1,0 +1,158 @@
+/*
+ * 日历包自己的样式。
+ *
+ * 这里只有 `.cal-*` 两类前缀，没有一条 `.dsk-*` / `.qs-*` —— 那些是外壳弹层的类，
+ * 留在 panels/panels.css 里。抽包之前 `.dsk-panel__calendar` 是包住月历的那层壳，
+ * 现在壳归 .cal-view，弹层不再需要知道月历怎么摆。
+ *
+ * 颜色一律取 Semi 的语义色 token，不新造十六进制色值。
+ */
+
+/* ── 月历（弹层与窗口共用） ───────────────────────────────────────────── */
+.cal-view {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.cal-view__nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 4px;
+}
+
+.cal-view__nav-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--semi-color-text-0);
+}
+
+.cal-view__spacer {
+  flex: 1 1 auto;
+}
+
+/* Semi 的 Calendar 自带 14px 字号，弹层只有 360px 宽，收一档 */
+.cal-view--compact .semi-calendar-month {
+  font-size: 13px;
+}
+
+/* 月历格子里的日程条 */
+.cal-event {
+  overflow: hidden;
+  padding: 0 4px;
+  border-radius: var(--semi-border-radius-extra-small);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-event--primary {
+  background-color: var(--semi-color-primary-light-default);
+  color: var(--semi-color-primary);
+}
+
+.cal-event--warning {
+  background-color: var(--semi-color-warning-light-default);
+  color: var(--semi-color-warning);
+}
+
+/* ── 日历窗口 ──────────────────────────────────────────────────────── */
+.cal-app {
+  display: flex;
+  gap: 16px;
+  height: 100%;
+  padding: 16px;
+  background-color: var(--semi-color-bg-0);
+}
+
+.cal-app__calendar {
+  /* 固定宽：月历在窄栏里比拉满整个窗口好看得多 */
+  flex: 0 0 400px;
+  min-width: 0;
+}
+
+.cal-app__agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--semi-color-border);
+}
+
+.cal-app__agenda-title {
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--semi-color-text-0);
+}
+
+/* flex: 0 1 auto 而不是 1 1 auto —— 否则日程少时这条会吃掉整个窗口高度，
+   把下面的提示顶到最底部，中间空出几百像素。0 1 auto 让列表贴着内容长，
+   太长时再收缩并滚动。 */
+.cal-app__agenda-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cal-app__empty {
+  flex: 0 0 auto;
+  padding-top: 24px;
+  font-size: 13px;
+  color: var(--semi-color-text-2);
+}
+
+.cal-app__event {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--semi-border-radius-medium);
+  background-color: var(--semi-color-fill-0);
+}
+
+.cal-app__event-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+
+.cal-app__event--primary .cal-app__event-dot {
+  background-color: var(--semi-color-primary);
+}
+
+.cal-app__event--warning .cal-app__event-dot {
+  background-color: var(--semi-color-warning);
+}
+
+.cal-app__event-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cal-app__event-title {
+  font-size: 13px;
+  color: var(--semi-color-text-0);
+}
+
+.cal-app__event-time {
+  font-size: 12px;
+  color: var(--semi-color-text-2);
+}
+
+.cal-app__hint {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--semi-color-text-2);
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    /* 打包器模式。注意：leaf 配置若要覆盖 module，必须连 moduleResolution 一起覆盖 */
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "allowArbitraryExtensions": true,
+    "resolveJsonModule": true,
+
+    /* 这两条是本项目的硬约束，别关：
+       - verbatimModuleSyntax  类型导入必须显式写 `import type`
+       - erasableSyntaxOnly    禁止 enum / namespace / 参数属性，所以 wm/types.ts
+                               用 `as const` 对象 + 同名 type 来当枚举使 */
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+
+    /* allowImportingTsExtensions 要求 noEmit，放在 base 里以免 leaf 弄丢 */
+    "noEmit": true,
+    "skipLibCheck": true,
+    "useDefineForClassFields": true,
+    "forceConsistentCasingInFileNames": true,
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  }
+}

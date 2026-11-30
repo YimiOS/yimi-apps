@@ -1,0 +1,202 @@
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  --semi-transition_duration-fast: 160ms;
+
+  color: var(--semi-color-text-0);
+  font-family:
+    'Noto Sans CJK SC',
+    'Noto Sans',
+    system-ui,
+    sans-serif;
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  background: var(--semi-color-bg-1);
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  box-shadow: var(--semi-shadow-elevated);
+}
+
+.dock__inner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: max-content;
+}
+
+.dock__section {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dock__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock__badge .semi-badge-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.dock__app.semi-button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--semi-border-radius-medium);
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-1);
+  transition:
+    transform var(--semi-transition_duration-fast) ease,
+    background var(--semi-transition_duration-fast) ease,
+    border-color var(--semi-transition_duration-fast) ease,
+    color var(--semi-transition_duration-fast) ease;
+}
+
+.dock__app.semi-button .semi-icon {
+  font-size: 18px;
+}
+
+.dock__app-img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.dock__app.semi-button:hover {
+  transform: translateY(-4px);
+  background: var(--semi-color-fill-1);
+  border-color: var(--semi-color-border);
+  color: var(--semi-color-text-0);
+}
+
+.dock__app.semi-button:active {
+  transform: translateY(-1px);
+  background: var(--semi-color-fill-2);
+}
+
+.dock__app--launchpad.semi-button {
+  background: var(--semi-color-primary-light-default);
+  color: var(--semi-color-primary);
+}
+
+.dock__app--launcher.semi-button {
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-1);
+}
+
+.dock__app--terminal.semi-button {
+  background: rgba(var(--semi-green-5), 0.14);
+  color: var(--semi-color-success);
+}
+
+.dock__app--browser.semi-button {
+  background: rgba(var(--semi-orange-5), 0.14);
+  color: var(--semi-color-warning);
+}
+
+.dock__app--files.semi-button {
+  background: rgba(var(--semi-blue-4), 0.16);
+  color: rgba(var(--semi-blue-4), 1);
+}
+
+.dock__app--settings.semi-button {
+  background: rgba(var(--semi-purple-5), 0.16);
+  color: rgba(var(--semi-purple-5), 1);
+}
+
+.dock__app--open.semi-button,
+.dock__app--custom.semi-button {
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-1);
+}
+
+.dock__app--trash.semi-button {
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-2);
+}
+
+.dock__separator.semi-divider {
+  height: 24px;
+  margin: 0 2px;
+  border-color: var(--semi-color-border);
+}
+
+.dock-menu-layer {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+}
+
+.dock-menu {
+  position: fixed;
+  width: 220px;
+  padding: 6px;
+  box-sizing: border-box;
+  background: var(--semi-color-bg-2);
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  box-shadow: var(--semi-shadow-elevated);
+  color: var(--semi-color-text-0);
+  overflow: hidden;
+}
+
+.dock-menu__title {
+  padding: 6px 10px 8px;
+  color: var(--semi-color-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-menu__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--semi-border-radius-small);
+  background: transparent;
+  color: var(--semi-color-text-0);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dock-menu__item:hover,
+.dock-menu__item:focus-visible {
+  background: var(--semi-color-fill-0);
+  outline: none;
+}
+
+.dock-menu__item--danger {
+  color: var(--semi-color-danger);
+}

@@ -1,0 +1,150 @@
+/*
+ * 全局基础样式。
+ *
+ * 硬性约束：本文件只消费 Semi 的 CSS 变量，不引入新的色值、圆角或阴影值。
+ * Semi 的 token 定义在 `body` 上（见 @douyinfe/semi-ui/lib/es/_base/base.css），
+ * 暗色通过 `body[theme-mode='dark']` 生效。
+ */
+
+/* ── 补齐 Semi 的动效 token ────────────────────────────────────────────────
+ * Semi 出厂的 base.css 里所有 --semi-transition_duration-* 都是 0ms，
+ * 必须由使用方给出真实数值，否则 Semi 组件自身也没有过渡动画。 */
+body {
+  --semi-transition_duration-none: 0ms;
+  --semi-transition_duration-fastest: 80ms;
+  --semi-transition_duration-faster: 120ms;
+  --semi-transition_duration-fast: 160ms;
+  --semi-transition_duration-normal: 240ms;
+  --semi-transition_duration-slow: 320ms;
+  --semi-transition_duration-slower: 400ms;
+  --semi-transition_duration-slowest: 480ms;
+
+  /* Semi 只提供 linear / ease 两个缓动 token，其余缓动在此自建 */
+  --semi-transition_function-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── 桌面外壳自身的动效与层级 ─────────────────────────────────────────────
+ * easing 属于 Semi 未提供的类别（它只有 linear/ease），因此按计划自建；
+ * 时长刻意复用上面的 Semi 数值，保证与组件动效同呼吸。 */
+body {
+  --dsk-dur-fast: var(--semi-transition_duration-faster);
+  --dsk-dur-normal: var(--semi-transition_duration-normal);
+  --dsk-dur-slow: var(--semi-transition_duration-slow);
+
+  --dsk-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --dsk-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --dsk-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* y > 1 的越冲曲线，用于窗口打开，模拟 GNOME 的轻微回弹 */
+  --dsk-ease-overshoot: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* 外壳几何：Dock 的占位宽度与顶栏高度。
+   * 这两个值是**唯一真相**，CSS 侧的 Dock/TopBar/桌面图标列都从这里取。
+   * wm/geometry.ts 里的 DOCK_W / TOP_BAR_H 是它们的 TS 镜像（窗口的工作区
+   * 要在 JS 里算），改这里必须同步改那边。 */
+  --dsk-dock-w: 72px;
+  --dsk-topbar-h: 32px;
+
+  /* 层级分带：窗口封顶 899（平铺 100–549 / 浮窗 550–899，见 wm/types.ts 的
+   * Z_* 常量），把 1000+ 留给 Semi 自己的弹层，避免互相打架 */
+  --z-overview: 900;
+  --z-dock: 910;
+  --z-topbar: 920;
+  --z-drag-shield: 1100;
+}
+
+/* ── 重置 ──────────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  /* 桌面是固定的全屏场景，禁止滚动与橡皮筋 */
+  overscroll-behavior: none;
+  font-size: 14px;
+  color: var(--semi-color-text-0);
+  background-color: var(--semi-color-bg-0);
+}
+
+/* 桌面外壳的根节点负责撑满视口，Semi 组件默认样式不受影响 */
+#root {
+  isolation: isolate;
+}
+
+/* ── 拖拽期间的全局抑制 ──────────────────────────────────────────────────
+ * 类名由 useWindowInteract 直接操作 DOM 切换（不走 React state，避免每次
+ * 拖拽都触发重渲染）。 */
+body.wm-dragging {
+  user-select: none;
+  cursor: grabbing;
+}
+
+body.wm-dragging iframe,
+body.wm-dragging .window__body {
+  pointer-events: none;
+}
+
+/* 拖拽/缩放过程中必须关掉过渡，否则会和直接写 DOM 的实时位移互相插值 */
+body.wm-dragging .window {
+  transition: none !important;
+}
+
+/* ── 横向滚动条带期间 ────────────────────────────────────────────────────
+ * 同样由 useStripScroll 直接操作 DOM 切换（手势中不进 React state）。
+ * 平铺窗口上的 left/top/width/height 过渡在此必须关掉：手势里每帧写的是
+ * transform，如果 left 那边还在补间，两者叠加会让窗口飘。 */
+body.wm-scrolling .window--tiled {
+  transition: none !important;
+}
+
+/* ── 减少动效 ────────────────────────────────────────────────────────────
+ * 两条触发路径共用同一组声明：
+ *   1. 系统级 prefers-reduced-motion
+ *   2. 「设置 → 外观」里的应用内开关（body.dsk-reduce-motion）
+ * 降级的做法是覆盖 Semi 自己的动效 token，因此所有 Semi 组件一并生效。 */
+@media (prefers-reduced-motion: reduce) {
+  body {
+    --semi-transition_duration-fastest: 1ms;
+    --semi-transition_duration-faster: 1ms;
+    --semi-transition_duration-fast: 1ms;
+    --semi-transition_duration-normal: 1ms;
+    --semi-transition_duration-slow: 1ms;
+    --semi-transition_duration-slower: 1ms;
+    --semi-transition_duration-slowest: 1ms;
+    --dsk-dur-fast: 1ms;
+    --dsk-dur-normal: 1ms;
+    --dsk-dur-slow: 1ms;
+  }
+
+  /* 平铺窗口的过渡就在 .window 这个元素上，一条就够 */
+  .window {
+    transition-duration: 1ms !important;
+  }
+}
+
+/* 与上面的媒体查询内容等价，只是由应用内开关而非系统偏好触发 */
+body.dsk-reduce-motion {
+  --semi-transition_duration-fastest: 1ms;
+  --semi-transition_duration-faster: 1ms;
+  --semi-transition_duration-fast: 1ms;
+  --semi-transition_duration-normal: 1ms;
+  --semi-transition_duration-slow: 1ms;
+  --semi-transition_duration-slower: 1ms;
+  --semi-transition_duration-slowest: 1ms;
+  --dsk-dur-fast: 1ms;
+  --dsk-dur-normal: 1ms;
+  --dsk-dur-slow: 1ms;
+}
+
+body.dsk-reduce-motion .window {
+  transition-duration: 1ms !important;
+}

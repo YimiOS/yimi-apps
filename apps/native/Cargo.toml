@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["appkit", "yimi-terminal", "yimi-files", "yimi-screenshot", "yimi-archive"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+# gtk4 0.11 / libadwaita 0.9 要求 1.92；比 shell/ 的 1.85 高，按实际依赖写。
+rust-version = "1.92"
+
+# 原生应用不是常驻 Shell，LTO 只影响安装包体积；保持和 shell/ 一致的 release 策略。
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

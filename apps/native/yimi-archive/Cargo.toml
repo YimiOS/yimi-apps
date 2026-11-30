@@ -1,0 +1,17 @@
+[package]
+name = "yimi-archive"
+description = "Yimi 原生归档管理器（GTK4 + yimi-archive-core）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+autobins = false
+
+[dependencies]
+tracing = "0.1"
+yimi-appkit = { path = "../appkit" }
+yimi-archive-core = { path = "../../../crates/archive" }
+
+[[bin]]
+name = "archive"
+path = "src/main.rs"

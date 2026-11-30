@@ -1,0 +1,211 @@
+/*
+ * 顶栏弹层（快速设置、日历与通知）的共用表面与内部排版。
+ *
+ * 表面本身完全交给 Semi 的 Popover：.semi-popover-wrapper 自带
+ * `--semi-color-bg-3` 背景、`--semi-shadow-elevated` 阴影和
+ * `--semi-border-radius-medium` 圆角。这里只挂一个宽度钩子，不覆盖任何
+ * Semi 的配色与圆角 —— 弹层看起来就该是 Semi 的弹层。
+ */
+
+.dsk-panel {
+  width: 360px;
+}
+
+.dsk-panel__section {
+  padding: 8px 12px;
+}
+
+.dsk-panel__section + .dsk-panel__section {
+  border-top: 1px solid var(--semi-color-border);
+}
+
+.dsk-panel__title {
+  display: block;
+  padding: 12px 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--semi-color-text-3);
+}
+
+.dsk-panel__empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--semi-color-text-3);
+}
+
+/* ── 快速设置：2×2 开关磁贴 ─────────────────────────────────────────── */
+.qs__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px;
+}
+
+.qs__tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-medium);
+  background-color: var(--semi-color-fill-0);
+  color: var(--semi-color-text-0);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dsk-dur-fast) var(--dsk-ease-out),
+    border-color var(--dsk-dur-fast) var(--dsk-ease-out),
+    color var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.qs__tile:hover {
+  background-color: var(--semi-color-fill-1);
+}
+
+.qs__tile:focus-visible {
+  outline: 2px solid var(--semi-color-focus-border);
+  outline-offset: 1px;
+}
+
+/* 打开态用 Semi 的 primary 浅色底，不新造色值 */
+.qs__tile--on {
+  background-color: var(--semi-color-primary-light-default);
+  border-color: var(--semi-color-primary-light-active);
+  color: var(--semi-color-primary);
+}
+
+.qs__tile--on:hover {
+  background-color: var(--semi-color-primary-light-hover);
+}
+
+.qs__tile-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 18px;
+}
+
+.qs__tile-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.qs__tile-label {
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.qs__tile-desc {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--semi-color-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qs__tile--on .qs__tile-desc {
+  color: inherit;
+  opacity: 0.7;
+}
+
+/* ── 快速设置：音量 / 亮度滑杆 ──────────────────────────────────────── */
+.qs__slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+}
+
+.qs__slider-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 18px;
+  color: var(--semi-color-text-1);
+}
+
+.qs__slider-track {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ── 快速设置：底部电源行 ──────────────────────────────────────────── */
+.qs__footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--semi-color-border);
+}
+
+.qs__footer-spacer {
+  flex: 1 1 auto;
+}
+
+/* ── 日历弹层 ──────────────────────────────────────────────────────── */
+/* 只剩弹层自己这层内边距。月历的摆放、字号、日程条配色都跟着月历走了，
+   见 packages/calendar/src/calendar.css —— 那边是 .cal-view 与 .cal-event。 */
+.dsk-panel__calendar {
+  padding: 0 4px 4px;
+}
+
+/* ── 通知列表 ──────────────────────────────────────────────────────── */
+.notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+}
+
+.notice {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--semi-border-radius-medium);
+}
+
+.notice:hover {
+  background-color: var(--semi-color-fill-0);
+}
+
+.notice__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--semi-border-radius-circle);
+  background-color: var(--semi-color-fill-1);
+  color: var(--semi-color-text-1);
+  font-size: 14px;
+}
+
+.notice__text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.notice__title {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--semi-color-text-0);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice__meta {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--semi-color-text-3);
+}

@@ -1,0 +1,77 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--semi-color-text-0);
+  font-family:
+    'Noto Sans CJK SC',
+    'Noto Sans',
+    system-ui,
+    sans-serif;
+}
+
+.system-menu-layer {
+  position: fixed;
+  inset: 0;
+}
+
+.system-menu-card {
+  position: fixed;
+  top: 44px;
+  left: 14px;
+  width: 244px;
+  height: 224px;
+}
+
+.system-menu {
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  background: var(--semi-color-bg-1);
+  box-shadow: var(--semi-shadow-elevated);
+}
+
+.system-menu .semi-card-header {
+  padding: 8px 12px 4px;
+}
+
+.system-menu .semi-card-body {
+  padding: 6px 8px 10px;
+}
+
+.system-menu__actions {
+  width: 100%;
+}
+
+.system-menu__actions .semi-button {
+  width: 100%;
+  justify-content: flex-start;
+  padding-left: 10px;
+}
+
+.system-menu__error {
+  margin-bottom: 6px;
+}
+
+.system-menu__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+  padding: 8px 4px;
+}
+
+.system-menu__confirm-actions {
+  width: 100%;
+}
+
+.system-menu__confirm-actions .semi-button {
+  flex: 1;
+}

@@ -1,0 +1,19 @@
+# apps/native 的安装清单，session/install-apps.sh 读取。
+# 格式（| 分隔）：
+#   name|package|binary|app_id|icon|categories|display|comment|bundle_id|bundle_name
+#
+# name     —— 安装清单键（--desktop 时也作为 yimi-<name>.desktop 的文件名）
+# package  —— cargo 包名（build -p）
+# binary   —— $CARGO_TARGET_DIR/release 下的二进制名
+# app_id   —— Wayland app_id / StartupWMClass，约定 yimi-<name>
+# icon     —— 图标主题名或绝对路径
+# categories —— .desktop Categories=（仅 --desktop）
+# display  —— .mapp 显示名 / .desktop Name=
+# comment  —— .desktop Comment=
+# bundle_id —— .mapp 稳定 id（如 org.yimi.Terminal）
+# bundle_name —— .mapp 磁盘名（不含 .mapp）
+appkit-demo|yimi-appkit|yimi-appkit-demo|yimi-appkit-demo|applications-development|Utility;|AppKit 演示|原生应用骨架的 Gate A 演示|org.yimi.AppKitDemo|AppKitDemo
+terminal|yimi-terminal|terminal|terminal|utilities-terminal|System;TerminalEmulator;|终端|基于 VTE4 的原生终端|org.yimi.Terminal|Terminal
+files|yimi-files|files|files|system-file-manager|System;FileManager;|文件|原生文件管理器|org.yimi.Files|Files
+screenshot|yimi-screenshot|screenshot|screenshot|camera-photo|Utility;Graphics;|截图|截取屏幕、窗口或区域|org.yimi.Screenshot|Screenshot
+archive|yimi-archive|archive|archive|package-x-generic|Utility;Archiving;|归档|浏览并解压归档文件|org.yimi.Archive|Archive

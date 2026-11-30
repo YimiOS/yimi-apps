@@ -1,0 +1,253 @@
+/*
+ * 窗口外壳。
+ *
+ * 结构上刻意分两层：
+ *   .window          纯几何容器（position/left/top/width/height + 拖拽用的 transform）
+ *   .window__surface 视觉表面（圆角、边框、阴影、背景，以及开合动画的 transform）
+ * 分开是为了让「拖拽写 transform」和「打开/最小化动画写 transform」互不打架 ——
+ * CSS 动画的优先级高于内联样式，同层就会互相覆盖。
+ *
+ * 两种形态：
+ *   .window--tiled    niri 条带里的一列。几何由 columnLayout 算出，不可拖动。
+ *   .window--floating 浮窗。可拖动 + 8 向缩放，几何存在 state 里。
+ */
+
+.window {
+  position: absolute;
+  /* 几何由 WindowFrame 的 layout effect 直接写 style，这里只给初始值 */
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  will-change: transform;
+}
+
+/*
+ * 过渡**只挂在平铺窗口上**，绝不能提到 `.window` 上。
+ *
+ * 浮窗在拖动/缩放时由 useWindowInteract 逐帧写 left/top/width/height；`.window`
+ * 一旦声明了这些属性的过渡，每一帧写入都会被插值一次，窗口会拖泥带水地跟在
+ * 光标后面。平铺窗口永远不走拖拽路径，挂在这里才是安全的。
+ *
+ * 滚轮横向滚动期间写的是 transform，不在上面这组属性里，所以仍然逐帧跟手。
+ * 真正需要关掉过渡的时候（`body.wm-scrolling`）在 index.css 里统一处理。
+ */
+.window--tiled {
+  transition:
+    left var(--dsk-dur-normal) var(--dsk-ease-in-out),
+    top var(--dsk-dur-normal) var(--dsk-ease-in-out),
+    width var(--dsk-dur-normal) var(--dsk-ease-in-out),
+    height var(--dsk-dur-normal) var(--dsk-ease-in-out);
+}
+
+.window--minimized {
+  pointer-events: none;
+}
+
+/* 平铺窗口的标题栏不是拖拽把手 —— 拖动会让 DOM 与状态分叉，所以没有抓取光标 */
+.window--tiled .window__titlebar {
+  cursor: default;
+}
+
+.window__surface {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--semi-color-bg-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  box-shadow: var(--semi-shadow-elevated);
+  transform-origin: center 12px;
+  transition:
+    transform var(--dsk-dur-normal) var(--dsk-ease-in-out),
+    opacity var(--dsk-dur-normal) var(--dsk-ease-in-out),
+    box-shadow var(--dsk-dur-fast) var(--dsk-ease-out);
+  animation: window-open var(--dsk-dur-normal) var(--dsk-ease-overshoot);
+}
+
+/* 非聚焦窗口的阴影收薄，只靠 Semi 的 shadow token 表达层级高低 */
+.window--inactive .window__surface {
+  box-shadow:
+    0 0 1px var(--semi-color-shadow),
+    0 2px 8px var(--semi-color-shadow);
+}
+
+.window--minimized .window__surface {
+  opacity: 0;
+  transform: scale(0.86) translateY(28px);
+}
+
+@keyframes window-open {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ── 标题栏 ──────────────────────────────────────────────────────────── */
+.window__titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  flex: 0 0 40px;
+  padding: 0 8px 0 12px;
+  background-color: var(--semi-color-bg-1);
+  border-bottom: 1px solid var(--semi-color-border);
+  cursor: default;
+  /* 拖拽时不要选中标题文字 */
+  user-select: none;
+}
+
+.window__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--semi-color-text-2);
+}
+
+.window--active .window__title {
+  color: var(--semi-color-text-0);
+}
+
+/* ── 窗口按钮（圆形，右侧）───────────────────────────────────────────── */
+.window__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.window__control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--semi-border-radius-circle);
+  background-color: var(--semi-color-fill-1);
+  color: var(--semi-color-text-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background-color var(--dsk-dur-fast) var(--dsk-ease-out),
+    color var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.window__control:hover {
+  background-color: var(--semi-color-fill-2);
+  color: var(--semi-color-text-0);
+}
+
+.window__control:focus-visible {
+  outline: 2px solid var(--semi-color-focus-border);
+  outline-offset: 1px;
+}
+
+.window__control--close {
+  background-color: var(--semi-color-danger);
+  color: var(--semi-color-white);
+}
+
+.window__control--close:hover {
+  background-color: var(--semi-color-danger-hover);
+  color: var(--semi-color-white);
+}
+
+/* ── 内容区 ──────────────────────────────────────────────────────────── */
+.window__body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--semi-color-bg-0);
+}
+
+/* ── 缩放手把 ────────────────────────────────────────────────────────── */
+.window__resize {
+  position: absolute;
+  /* 触摸设备上把手势交给我们自己处理，避免浏览器抢去滚动 */
+  touch-action: none;
+}
+
+.window__resize--n,
+.window__resize--s {
+  left: 14px;
+  right: 14px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.window__resize--n {
+  top: -3px;
+}
+
+.window__resize--s {
+  bottom: -3px;
+}
+
+.window__resize--e,
+.window__resize--w {
+  top: 14px;
+  bottom: 14px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.window__resize--e {
+  right: -3px;
+}
+
+.window__resize--w {
+  left: -3px;
+}
+
+.window__resize--ne,
+.window__resize--nw,
+.window__resize--se,
+.window__resize--sw {
+  width: 14px;
+  height: 14px;
+  /* 角落层级高于边，保证角落优先命中 */
+  z-index: 1;
+}
+
+.window__resize--ne {
+  top: -3px;
+  right: -3px;
+  cursor: nesw-resize;
+}
+
+.window__resize--nw {
+  top: -3px;
+  left: -3px;
+  cursor: nwse-resize;
+}
+
+.window__resize--se {
+  bottom: -3px;
+  right: -3px;
+  cursor: nwse-resize;
+}
+
+.window__resize--sw {
+  bottom: -3px;
+  left: -3px;
+  cursor: nesw-resize;
+}
+
+/* 平铺窗口不再提供缩放：它的宽度是列比例决定的，跟手拖拽没有意义 */
+.window--tiled .window__resize {
+  display: none;
+}

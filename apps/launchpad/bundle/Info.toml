@@ -1,0 +1,12 @@
+schema = 1
+
+id = "org.yimi.Launchpad"
+bundle_name = "Launchpad"
+exec = "bin/yimi-launchpad"
+icon = "Resources/icon.png"
+kind = "native"
+
+[names]
+default = "Launchpad"
+en = "Launchpad"
+zh_CN = "启动台"

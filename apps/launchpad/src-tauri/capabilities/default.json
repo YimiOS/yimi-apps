@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Yimi Launchpad 的默认能力集",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

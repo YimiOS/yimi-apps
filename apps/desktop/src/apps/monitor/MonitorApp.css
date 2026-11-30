@@ -1,0 +1,159 @@
+/* 「系统监视器」应用。颜色、圆角一律消费 Semi token。 */
+
+.monitor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: var(--semi-color-bg-0);
+}
+
+.monitor__tabs {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.monitor__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.monitor__table {
+  /* 表格宽度交给容器，横向不满时不要撑出滚动条 */
+  width: 100%;
+}
+
+/* 正在吃 CPU 的进程给一层淡淡的警示底色 */
+.monitor__table .monitor__row--hot > td {
+  background-color: var(--semi-color-danger-light-default);
+}
+
+/* ── 资源面板 ────────────────────────────────────────────────────────── */
+.monitor__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px;
+}
+
+.monitor__card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  background-color: var(--semi-color-bg-1);
+}
+
+.monitor__card--wide {
+  grid-column: span 2;
+}
+
+.monitor__card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.monitor__card-title {
+  /* 覆盖 Typography.Title 的外边距，间距交给容器 gap */
+  margin: 0;
+}
+
+/* ── 大数字与折线 ────────────────────────────────────────────────────── */
+.monitor__big {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.monitor__big-value {
+  flex: 0 0 auto;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1.1;
+  /* 等宽数字，避免数值跳动时宽度抖动 */
+  font-variant-numeric: tabular-nums;
+}
+
+.monitor__big-unit {
+  margin-left: 2px;
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--semi-color-text-2);
+}
+
+.monitor__spark {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 56px;
+}
+
+.monitor__spark-line {
+  fill: none;
+  stroke: var(--semi-color-primary);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  /* preserveAspectRatio="none" 会把描边拉扁，这一条让它保持等宽 */
+  vector-effect: non-scaling-stroke;
+}
+
+.monitor__spark-area {
+  fill: var(--semi-color-primary-light-default);
+  stroke: none;
+}
+
+/* ── 每核占用 ────────────────────────────────────────────────────────── */
+.monitor__cores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 20px;
+}
+
+.monitor__core {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── 键值统计 ────────────────────────────────────────────────────────── */
+.monitor__stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.monitor__stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.monitor__stat dt {
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+}
+
+.monitor__stat dd {
+  margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--semi-color-text-0);
+}
+
+/* ── 状态栏 ──────────────────────────────────────────────────────────── */
+.monitor__statusbar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 12px;
+  border-top: 1px solid var(--semi-color-border);
+  background-color: var(--semi-color-bg-1);
+}

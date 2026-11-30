@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Yimi AppImage 安装器
+Comment=把 AppImage 安装到 ~/Applications
+Exec=yimi-installer %f
+Icon=system-software-install
+Terminal=false
+NoDisplay=true
+MimeType=application/x-appimage;application/vnd.appimage;

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Yimi 设置
+Name[zh_CN]=Yimi 设置
+Comment=Yimi Desktop 的系统设置
+Comment[zh_CN]=Yimi Desktop 的系统设置
+Exec=/usr/local/bin/yimi-settings
+Icon=preferences-system
+Terminal=false
+Type=Application
+Categories=Settings;System;
+Keywords=settings;yimi;input method;

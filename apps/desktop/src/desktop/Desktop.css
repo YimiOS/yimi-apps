@@ -1,0 +1,113 @@
+/*
+ * 桌面根节点与它直接拥有的一层。
+ *
+ * 层级约定在这里落地（数值见 index.css 的 --z-*）：
+ *   空白层 / 桌面图标           = 0–1
+ *   窗口                        = 100–899（由 reducer 的 z 值给出，平铺 / 浮窗两个带）
+ *   概览 / Dock / 顶栏          = 900–920
+ *   Semi 自己的弹层             = 1000+
+ *   拖拽挡板                    = 1100
+ */
+
+.desktop {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--semi-color-bg-0);
+}
+
+/* ── 桌面图标 ────────────────────────────────────────────────────────── */
+/*
+ * 桌面图标列。
+ *
+ * `left` 必须从 `--dsk-dock-w` 推出来：图标列原来是 `left:12px; width:92px`
+ * （占 [12,104]），而 Dock 是 `left:0; width:72px`（占 [0,72]，z-index 910），
+ * 于是 Dock 横穿并吃掉了图标列 60px —— 图标列的 z-index 是 1，根本压不住。
+ * 现在整列让到 Dock 右侧，两者在水平方向上不再相交。
+ *
+ * 换行是为了条目变多时不至于一路溢出到屏幕外：列满一屏高就自动开第二列。
+ */
+.desktop__icons {
+  position: absolute;
+  top: calc(var(--dsk-topbar-h) + 12px);
+  left: calc(var(--dsk-dock-w) + 12px);
+  z-index: 1;
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  gap: 4px;
+  /* 容器按内容撑开，条目自己定宽：这样换行出来的第二列才真的可见
+     （固定 width 会让第二列直接溢出容器而看不见） */
+  width: max-content;
+  max-width: 40vw;
+  max-height: calc(100% - var(--dsk-topbar-h) - 24px);
+}
+
+.desktop__icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 92px;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--semi-border-radius-medium);
+  background-color: transparent;
+  font: inherit;
+  cursor: default;
+  transition: background-color var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.desktop__icon:hover {
+  background-color: rgba(var(--semi-white), 0.16);
+}
+
+/* 选中态沿用 GNOME 的「半透明白底」，不引入新色值 */
+.desktop__icon--selected {
+  background-color: rgba(var(--semi-white), 0.26);
+}
+
+.desktop__icon:focus-visible {
+  outline: 2px solid var(--semi-color-white);
+  outline-offset: 1px;
+}
+
+.desktop__icon-tile {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--semi-border-radius-large);
+  font-size: 24px;
+}
+
+.desktop__icon-label {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--semi-color-white);
+  text-align: center;
+  text-overflow: ellipsis;
+  /* 壁纸可能是浅色，白字需要一层描边才读得清 */
+  text-shadow: 0 1px 3px rgba(var(--semi-black), 0.7);
+  white-space: nowrap;
+}
+
+/* ── 空白桌面层 ──────────────────────────────────────────────────────── */
+.desktop__surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+/* ── 拖拽挡板 ────────────────────────────────────────────────────────── */
+.desktop__shield {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drag-shield);
+  /* 只有拖拽期间才吃事件；类名由 useWindowInteract 直接操作 body 切换 */
+  pointer-events: none;
+}
+
+body.wm-dragging .desktop__shield {
+  pointer-events: auto;
+}

@@ -1,0 +1,213 @@
+/* 「设置」应用。颜色、圆角、阴影一律消费 Semi token。 */
+
+.settings {
+  display: flex;
+  height: 100%;
+  background-color: var(--semi-color-bg-0);
+}
+
+/* ── 侧边导航 ────────────────────────────────────────────────────────── */
+.settings__nav {
+  flex: 0 0 196px;
+  padding-top: 8px;
+  border-right: 1px solid var(--semi-color-border);
+}
+
+/* ── 正文 ────────────────────────────────────────────────────────────── */
+.settings__content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 880px;
+  padding: 20px 24px 32px;
+  overflow: auto;
+}
+
+.settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings__group-title {
+  /* 覆盖 Semi Title 的默认上下外边距，由容器的 gap 统一控制间距 */
+  margin: 0;
+  color: var(--semi-color-text-0);
+}
+
+.settings__card {
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  background-color: var(--semi-color-bg-1);
+  overflow: hidden;
+}
+
+/* ── 单行设置项 ──────────────────────────────────────────────────────── */
+.settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.settings__card > .settings__row:last-child {
+  border-bottom: none;
+}
+
+.settings__row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings__row-desc {
+  /* Typography.Text 默认是 inline，块级化后才肯换行 */
+  display: block;
+}
+
+.settings__row-control {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+/* ── 控件尺寸 ────────────────────────────────────────────────────────── */
+.settings__inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Slider 根节点默认 100% 宽，在 flex 行里需要一个确定宽度 */
+.settings__slider {
+  width: 220px;
+}
+
+.settings__battery {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 220px;
+}
+
+.settings__input {
+  width: 240px;
+}
+
+.settings__descriptions {
+  width: 100%;
+}
+
+/* ── 壁纸色板 ────────────────────────────────────────────────────────── */
+.settings__swatches {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 底图本体来自 wallpaper--* 类（见 desktop/Wallpaper.css），此处只负责取景框 */
+.settings__swatch {
+  width: 56px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--semi-border-radius-medium);
+  cursor: pointer;
+  /* 渐变会被拉伸，位图则需要取景：两个属性对渐变都是无害的空操作 */
+  background-size: cover;
+  background-position: center;
+  /* 照片壁纸的暗色蒙层是 .wallpaper--photo::after，绝对定位需要这里做包含块，
+     否则它会以窗口为参照铺满整屏。缩略图保留蒙层，刚好如实预览当前主题下的样子。 */
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color var(--dsk-dur-fast) var(--dsk-ease-out),
+    box-shadow var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.settings__swatch:hover {
+  border-color: var(--semi-color-border);
+}
+
+.settings__swatch--active {
+  border-color: var(--semi-color-primary);
+  box-shadow: 0 0 0 2px var(--semi-color-primary-light-default);
+}
+
+/* ── 平铺布局 ────────────────────────────────────────────────────────── */
+.settings__presets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* InputNumber 默认宽度会跟着内容缩，三个框要对齐成一样宽 */
+.settings__preset {
+  width: 88px;
+}
+
+/*
+ * 预设预览：一条代表工作区宽度的轨道，按比例摆出各列。
+ * 刻意不缩放、不换行 —— 放不下就溢出（overflow: hidden 裁掉），因为「放不下
+ * 就横向滚动」正是这个窗口管理器的真实行为，缩放到刚好铺满反而会骗人。
+ */
+.settings__tiling {
+  display: flex;
+  gap: 4px;
+  width: 260px;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-medium);
+  background-color: var(--semi-color-fill-0);
+  padding: 4px;
+}
+
+.settings__tiling-col {
+  flex-grow: 0;
+  flex-shrink: 0;
+  border-radius: var(--semi-border-radius-small);
+  background-color: var(--semi-color-primary-light-default);
+  border: 1px solid var(--semi-color-primary-light-active);
+}
+
+/* ── 键位表 ──────────────────────────────────────────────────────────── */
+.settings__keys {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 16px;
+  list-style: none;
+}
+
+.settings__key-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings__key {
+  flex: 0 0 176px;
+  padding: 2px 8px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-small);
+  background-color: var(--semi-color-fill-0);
+  color: var(--semi-color-text-1);
+  /* Semi 没有字体族 token，与终端/编辑器/计算器用同一条等宽栈 */
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ── 底部操作 ────────────────────────────────────────────────────────── */
+.settings__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

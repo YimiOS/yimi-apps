@@ -1,0 +1,21 @@
+[package]
+name = "yimi-terminal"
+description = "Yimi 原生终端（GTK4 + VTE4）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+autobins = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
+vte4 = { version = "0.10", features = ["v0_80", "gtk_v4_18"] }
+yimi-appkit = { path = "../appkit" }
+
+[dev-dependencies]
+toml = "1"
+
+[[bin]]
+name = "terminal"
+path = "src/main.rs"

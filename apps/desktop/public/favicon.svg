@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
+  <!--
+    「应用网格」图标。色值取自 Semi 自带色阶：blue-5 = rgb(0,100,250)，
+    blue-4 = rgb(50,149,251)。SVG 文件无法读取 CSS 变量，所以这里是唯一
+    允许写死色值的地方，且写的就是 Semi 调色板本身的值。
+  -->
+  <rect width="32" height="32" rx="7" fill="#0064FA"/>
+  <rect x="7" y="7" width="8" height="8" rx="2" fill="#FFFFFF"/>
+  <rect x="17" y="7" width="8" height="8" rx="2" fill="#3295FB"/>
+  <rect x="7" y="17" width="8" height="8" rx="2" fill="#3295FB"/>
+  <rect x="17" y="17" width="8" height="8" rx="2" fill="#FFFFFF"/>
+</svg>

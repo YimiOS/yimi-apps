@@ -1,0 +1,21 @@
+/* 应用图标的基础形状。颜色与圆角由组件以内联样式给出（取自 Semi 色阶 token）。 */
+
+.app-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  /* 磁贴底色是 Semi 的中深色阶，字形一律用 Semi 的白色 token */
+  color: var(--semi-color-white);
+  line-height: 1;
+  /* 顶部一道细高光，避免大色块显得平 */
+  box-shadow: inset 0 1px 0 rgba(var(--semi-white), 0.22);
+  user-select: none;
+}
+
+.app-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}

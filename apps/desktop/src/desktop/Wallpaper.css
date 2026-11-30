@@ -1,0 +1,114 @@
+/*
+ * 壁纸渐变。
+ *
+ * 硬性约束：不出现任何十六进制色值，全部取自 Semi 的色阶 token
+ * （--semi-<hue>-0..9）。
+ *
+ * 关键事实：Semi 的色阶在暗色下**整体翻转** —— 暗色 `--semi-cyan-2` 就是
+ * 亮色 `--semi-cyan-7` 的取值，即 dark[i] === light[9 - i]。所以「取低序号」
+ * 在亮色下得到淡彩、在暗色下自动得到深色，**一套类名同时适配两种主题**，
+ * 不需要（也不应该）再写 `body[theme-mode=dark]` 覆盖。
+ *
+ * 这些类同时被「设置 → 外观」的壁纸色板复用（缩略图），因此渐变必须挂在
+ * 类选择器上，不能写成内联样式。
+ */
+
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  background-color: var(--semi-color-bg-0);
+  background-size: cover;
+  background-position: center;
+}
+
+/*
+ * 极淡的暗角：上下两端各压一点黑，顶栏与 Dock 上的白色文字在任何壁纸上都读得清。
+ * 颜色用 `rgba(var(--semi-black), α)` 表达，不写死 hex。
+ */
+.wallpaper__vignette {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    to bottom,
+    rgba(var(--semi-black), 0.18) 0%,
+    rgba(var(--semi-black), 0.04) 16%,
+    rgba(var(--semi-black), 0.02) 62%,
+    rgba(var(--semi-black), 0.16) 100%
+  );
+}
+
+/* ── 极光：紫 → 靛 → 青 ─────────────────────────────────────────────── */
+.wallpaper--aurora {
+  background-image: linear-gradient(
+    135deg,
+    var(--semi-purple-2) 0%,
+    var(--semi-indigo-2) 46%,
+    var(--semi-cyan-2) 100%
+  );
+}
+
+/* ── 暮色：紫罗兰 → 粉 → 橙 ─────────────────────────────────────────── */
+.wallpaper--dusk {
+  background-image: linear-gradient(
+    135deg,
+    var(--semi-violet-2) 0%,
+    var(--semi-pink-2) 52%,
+    var(--semi-orange-2) 100%
+  );
+}
+
+/* ── 墨色：中性灰 → 靛，最克制的一套 ────────────────────────────────── */
+.wallpaper--ink {
+  background-image: linear-gradient(160deg, var(--semi-grey-1) 0%, var(--semi-indigo-2) 100%);
+}
+
+/* ── 薄荷：青 → 蓝绿 → 绿 ───────────────────────────────────────────── */
+.wallpaper--mint {
+  background-image: linear-gradient(
+    135deg,
+    var(--semi-cyan-2) 0%,
+    var(--semi-teal-2) 50%,
+    var(--semi-green-2) 100%
+  );
+}
+
+/* ── 湖畔：位图风景 ─────────────────────────────────────────────────── */
+/*
+ * 素材：Unsplash，布莱德湖（Lake Bled, 斯洛文尼亚）黄昏。
+ *   https://images.unsplash.com/photo-1590083948876-252ba8631472
+ *   （原图 2730×3413，这里由 CDN 裁成 1920×1080、q=78，380 KB）
+ * 遵循 Unsplash License：可免费用于商业与非商业用途，无需授权。
+ * 照片署名本应一并记录，但本环境访问不到 unsplash.com（全域 401），
+ * 未能取到摄影师姓名 —— 补录时把名字加在这行注释里即可。
+ *
+ * 文件放在 public/wallpapers/ 下，构建时原样拷贝，所以这里的 URL 用绝对路径。
+ */
+.wallpaper--photo {
+  background-image: url('/wallpapers/bled-dusk.jpg');
+}
+
+/*
+ * 照片的暗色适配。
+ *
+ * 这是全项目**唯一**一条 `body[theme-mode='dark']` 覆盖规则，理由是：
+ * 其余四套壁纸由 Semi 色阶派生，而色阶在暗色下整体翻转（dark[i] === light[9-i]），
+ * 于是「一套类名适配两种主题」自然成立；照片是一张固定像素的位图，不存在
+ * 可翻转的 token，它在暗色下只会显得过亮、抢走前景 UI 的对比度。
+ * 所以就这一个例外，用蒙层把亮度压下来。
+ *
+ * 用 `::after` 而不是内联的 <div>：这一层只有「照片」壁纸需要，挂在类上比
+ * 在 Wallpaper.tsx 里按 wallpaper 类型条件渲染一个节点更省事，也不占 DOM。
+ * `::after` 排在子节点 `.wallpaper__vignette` 之后绘制，两层叠加的顺序正好。
+ */
+.wallpaper--photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: rgba(var(--semi-black), 0);
+  transition: background-color var(--dsk-dur-slow) var(--dsk-ease-out);
+}
+
+body[theme-mode='dark'] .wallpaper--photo::after {
+  background-color: rgba(var(--semi-black), 0.42);
+}
+

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=@DISPLAY@
+Comment=@COMMENT@
+Exec=@EXEC@
+Icon=@ICON@
+Terminal=false
+Type=Application
+Categories=@CATEGORIES@
+StartupWMClass=@APP_ID@
+Keywords=yimi;

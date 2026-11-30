@@ -1,0 +1,18 @@
+{
+  "name": "@yimi/calculator",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@douyinfe/semi-icons": "2.104.0",
+    "@douyinfe/semi-ui": "2.104.0",
+    "react": "^19.2.8"
+  }
+}

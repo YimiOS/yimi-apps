@@ -1,0 +1,1438 @@
+import { invoke } from '@tauri-apps/api/core'
+import {
+  Avatar,
+  Banner,
+  Button,
+  Card,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Switch,
+  TabPane,
+  Tabs,
+  Tag,
+  Typography,
+} from '@douyinfe/semi-ui'
+import { IconRefresh } from '@douyinfe/semi-icons'
+import { useCallback, useEffect, useState } from 'react'
+import './styles.css'
+
+interface SystemInfo {
+  hostname: string
+  os: string
+  kernel: string
+  session: string
+  compositor: string
+  screen: string
+  input_method: string
+  keyboard_layout: string
+}
+
+interface UpdateInfo {
+  current_version: string
+  latest_version: string
+  download_url: string
+  sha256: string
+  notes: string
+  available: boolean
+  signature_verified: boolean
+  signature_key: string
+  next_key_id: string
+  next_public_key: string
+}
+
+interface UpdateCheckResult {
+  id: string
+  name: string
+  available: boolean
+  update: UpdateInfo | null
+  error: string | null
+}
+
+interface UpdateStatus {
+  schema: number
+  checked_at: number
+  results: UpdateCheckResult[]
+}
+
+interface TrustedKey {
+  key_id: string
+  path: string
+  system: boolean
+  revoked: boolean
+}
+
+interface SandboxPermission {
+  path: string
+  read_only: boolean
+}
+
+interface InstalledApp {
+  id: string
+  name: string
+  comment: string
+  kind: string
+  path: string
+  system: boolean
+  source_path: string
+  source_sha256: string
+  enhanced: boolean
+  version: string
+  update_url: string
+  homepage: string
+  license: string
+}
+
+function updatesFromStatus(
+  status: UpdateStatus | null,
+  apps: InstalledApp[],
+): Record<string, UpdateInfo> {
+  if (!status) return {}
+  const byId = new Map(apps.map((app) => [app.id, app]))
+  const updates: Record<string, UpdateInfo> = {}
+  for (const result of status.results) {
+    const app = byId.get(result.id)
+    if (!result.update || !app) continue
+    if (result.update.current_version !== app.version) continue
+    updates[result.id] = result.update
+  }
+  return updates
+}
+
+function formatCheckedAt(value: number): string {
+  if (!value) return '未知时间'
+  return new Date(value * 1000).toLocaleString()
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="settings__row">
+      <Typography.Text className="settings__label" type="tertiary">
+        {label}
+      </Typography.Text>
+      <Typography.Text className="settings__value">{value}</Typography.Text>
+    </div>
+  )
+}
+
+function InstalledAppRow({
+  app,
+  busy,
+  sandboxed,
+  sandboxBusy,
+  networkDisabled,
+  networkBusy,
+  update,
+  updateBusy,
+  onCheckUpdate,
+  onUpdate,
+  onReimport,
+  onRemove,
+  onSetSandbox,
+  onPermissions,
+  onSetNetwork,
+}: {
+  app: InstalledApp
+  busy: boolean
+  sandboxed: boolean
+  sandboxBusy: boolean
+  networkDisabled: boolean
+  networkBusy: boolean
+  update?: UpdateInfo
+  updateBusy: boolean
+  onCheckUpdate: (app: InstalledApp) => void
+  onUpdate: (app: InstalledApp) => void
+  onReimport: (app: InstalledApp) => void
+  onRemove: (app: InstalledApp) => void
+  onSetSandbox: (app: InstalledApp, sandboxed: boolean) => void
+  onPermissions: (app: InstalledApp) => void
+  onSetNetwork: (app: InstalledApp, online: boolean) => void
+}) {
+  const kindLabel = app.kind === 'iapp' ? 'AppImage' : 'Yimi'
+  return (
+    <div className="settings__app">
+      <Avatar className="settings__app-avatar" size="small">
+        {app.name.slice(0, 1)}
+      </Avatar>
+      <div className="settings__app-main">
+        <div className="settings__app-title">
+          <Typography.Text strong>{app.name}</Typography.Text>
+          <Tag color={app.kind === 'iapp' ? 'blue' : 'violet'} size="small">
+            {kindLabel}
+          </Tag>
+          {app.system && (
+            <Tag color="grey" size="small">
+              系统
+            </Tag>
+          )}
+          {app.kind === 'iapp' && (
+            <Tag color={sandboxed ? 'green' : 'orange'} size="small">
+              {sandboxed ? '沙箱' : '直通'}
+            </Tag>
+          )}
+          {app.kind === 'iapp' && sandboxed && networkDisabled && (
+            <Tag color="orange" size="small">
+              离线
+            </Tag>
+          )}
+          {app.enhanced && (
+            <Tag color="green" size="small">
+              增强
+            </Tag>
+          )}
+          {app.version && (
+            <Tag color="grey" size="small">
+              v{app.version}
+            </Tag>
+          )}
+          {update?.available && (
+            <Tag color="orange" size="small">
+              可更新 v{update.latest_version}
+            </Tag>
+          )}
+        </div>
+        <Typography.Text type="tertiary" className="settings__app-comment">
+          {app.comment || '没有描述'}
+        </Typography.Text>
+        {app.kind === 'iapp' && (
+          <Typography.Text
+            type={sandboxed ? 'tertiary' : 'warning'}
+            className="settings__app-update-info"
+          >
+            {sandboxed
+              ? '沙箱启动：使用私有 HOME 和临时目录，宿主 HOME 不可见。'
+              : '直通启动：可访问宿主 HOME 和真实 /tmp；仅对可信应用使用。'}
+          </Typography.Text>
+        )}
+        {app.update_url && (
+          <Typography.Text type="tertiary" className="settings__app-update">
+            更新源：{app.update_url}
+          </Typography.Text>
+        )}
+        {update && (
+          <Typography.Text type="tertiary" className="settings__app-update-info">
+            {update.available
+              ? `可更新：${update.current_version || '未标记'} → ${update.latest_version}`
+              : `已是最新版本：${update.latest_version}`}
+            {update.notes ? ` · ${update.notes}` : ''}
+          </Typography.Text>
+        )}
+        {update?.available && update.download_url && (
+          <Typography.Text type="tertiary" className="settings__app-update-info">
+            下载地址：{update.download_url}
+          </Typography.Text>
+        )}
+        {update?.available && !update.sha256 && (
+          <Typography.Text type="danger" className="settings__app-update-info">
+            更新清单缺少 sha256，已禁用自动下载。
+          </Typography.Text>
+        )}
+        {update?.available && (
+          <Typography.Text
+            type={update.signature_verified ? 'success' : 'danger'}
+            className="settings__app-update-info"
+          >
+            {update.signature_verified
+              ? `更新签名已验证：${update.signature_key}`
+              : '更新清单未签名，禁止下载更新。'}
+          </Typography.Text>
+        )}
+        {update?.available && update.next_key_id && (
+          <Typography.Text type="warning" className="settings__app-update-info">
+            将轮换签名公钥：{update.next_key_id}
+          </Typography.Text>
+        )}
+        <Typography.Text type="tertiary" className="settings__app-path">
+          {app.path}
+        </Typography.Text>
+      </div>
+      <div className="settings__app-actions">
+        {app.kind === 'iapp' && (
+          <Button
+            size="small"
+            type="tertiary"
+            disabled={busy || updateBusy || sandboxBusy || networkBusy}
+            onClick={() => onPermissions(app)}
+          >
+            文件访问
+          </Button>
+        )}
+        {app.kind === 'iapp' && sandboxed &&
+          (networkDisabled ? (
+            <Button
+              size="small"
+              type="tertiary"
+              loading={networkBusy}
+              disabled={busy || updateBusy || sandboxBusy}
+              onClick={() => onSetNetwork(app, true)}
+            >
+              允许联网
+            </Button>
+          ) : (
+            <Popconfirm
+              content="禁止联网后，应用只能访问沙箱内的回环网络。确定？"
+              onConfirm={() => onSetNetwork(app, false)}
+            >
+              <Button
+                size="small"
+                type="tertiary"
+                loading={networkBusy}
+                disabled={busy || updateBusy || sandboxBusy}
+              >
+                禁止联网
+              </Button>
+            </Popconfirm>
+          ))}
+        {app.kind === 'iapp' &&
+          (sandboxed ? (
+            <Popconfirm
+              content="关闭沙箱后，应用可以直接读写宿主 HOME 和真实 /tmp。仅对可信应用使用，确定？"
+              onConfirm={() => onSetSandbox(app, false)}
+            >
+              <Button
+                size="small"
+                type="warning"
+                loading={sandboxBusy}
+                disabled={busy || updateBusy}
+              >
+                允许直通
+              </Button>
+            </Popconfirm>
+          ) : (
+            <Button
+              size="small"
+              loading={sandboxBusy}
+              disabled={busy || updateBusy}
+              onClick={() => onSetSandbox(app, true)}
+            >
+              恢复沙箱
+            </Button>
+          ))}
+        {app.kind === 'iapp' && app.update_url && (
+          <Button
+            size="small"
+            loading={updateBusy}
+            disabled={busy || sandboxBusy}
+            onClick={() => onCheckUpdate(app)}
+          >
+            检查更新
+          </Button>
+        )}
+        {app.kind === 'iapp' &&
+          update?.available &&
+          update.download_url &&
+          update.sha256 &&
+          update.signature_verified && (
+            <Popconfirm
+              content={`签名已验证（${update.signature_key}）。将下载 v${update.latest_version}，校验 SHA-256 后替换当前 .iapp${update.next_key_id ? `，并把签名公钥轮换为 ${update.next_key_id}` : ''}。更新后会清除沙箱授权、文件访问和网络设置。确定？`}
+              onConfirm={() => onUpdate(app)}
+            >
+              <Button
+                size="small"
+                type="primary"
+                loading={updateBusy}
+                disabled={busy || sandboxBusy}
+              >
+                下载并更新
+              </Button>
+            </Popconfirm>
+          )}
+        {app.kind === 'iapp' && app.source_path && (
+          <Button
+            size="small"
+            disabled={busy || updateBusy || sandboxBusy}
+            onClick={() => onReimport(app)}
+          >
+            重新导入
+          </Button>
+        )}
+        {app.kind === 'iapp' && (
+          <Popconfirm
+            content={
+              app.system
+                ? '系统级应用卸载需要管理员权限，会删除整个 .iapp 目录。确定？'
+                : '会删除整个 .iapp 目录，确定卸载？'
+            }
+            onConfirm={() => onRemove(app)}
+          >
+            <Button
+              size="small"
+              type="danger"
+              disabled={busy || updateBusy || sandboxBusy}
+            >
+              卸载
+            </Button>
+          </Popconfirm>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function App() {
+  const [info, setInfo] = useState<SystemInfo | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [imeBusy, setImeBusy] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
+  const [logoutBusy, setLogoutBusy] = useState(false)
+
+  const [apps, setApps] = useState<InstalledApp[]>([])
+  const [appsLoading, setAppsLoading] = useState(true)
+  const [appPath, setAppPath] = useState('')
+  const [appSystem, setAppSystem] = useState(false)
+  const [appReplace, setAppReplace] = useState(false)
+  const [appBusy, setAppBusy] = useState(false)
+  const [pickBusy, setPickBusy] = useState(false)
+  const [appMessage, setAppMessage] = useState<string | null>(null)
+  const [updates, setUpdates] = useState<Record<string, UpdateInfo>>({})
+  const [updateBusy, setUpdateBusy] = useState<string | null>(null)
+  const [sandboxOptouts, setSandboxOptouts] = useState<Set<string>>(new Set())
+  const [sandboxBusy, setSandboxBusy] = useState<string | null>(null)
+  const [networkDisabled, setNetworkDisabled] = useState<Set<string>>(new Set())
+  const [networkBusy, setNetworkBusy] = useState<string | null>(null)
+  const [permissionsApp, setPermissionsApp] = useState<InstalledApp | null>(null)
+  const [permissions, setPermissions] = useState<SandboxPermission[]>([])
+  const [permissionPresets, setPermissionPresets] = useState<string[]>([])
+  const [permissionsLoading, setPermissionsLoading] = useState(false)
+  const [permissionBusy, setPermissionBusy] = useState(false)
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
+  const [checkAllBusy, setCheckAllBusy] = useState(false)
+
+  const [keys, setKeys] = useState<TrustedKey[]>([])
+  const [keysLoading, setKeysLoading] = useState(true)
+  const [keyPath, setKeyPath] = useState('')
+  const [keyId, setKeyId] = useState('')
+  const [keySystem, setKeySystem] = useState(false)
+  const [keyBusy, setKeyBusy] = useState(false)
+  const [keyPickBusy, setKeyPickBusy] = useState(false)
+  const [keyMessage, setKeyMessage] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const next = await invoke<SystemInfo>('system_info')
+      setInfo(next)
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  const refreshApps = useCallback(async () => {
+    setAppsLoading(true)
+    setUpdates({})
+    try {
+      const [next, optedOut, offline] = await Promise.all([
+        invoke<InstalledApp[]>('installed_apps'),
+        invoke<string[]>('sandbox_optouts'),
+        invoke<string[]>('network_disabled_apps'),
+      ])
+      setApps(next)
+      setSandboxOptouts(new Set(optedOut))
+      setNetworkDisabled(new Set(offline))
+      try {
+        const cached = await invoke<UpdateStatus | null>('update_status')
+        setUpdateStatus(cached)
+        setUpdates(updatesFromStatus(cached, next))
+      } catch {
+        setUpdateStatus(null)
+      }
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setAppsLoading(false)
+    }
+  }, [])
+
+  const refreshKeys = useCallback(async () => {
+    setKeysLoading(true)
+    try {
+      setKeys(await invoke<TrustedKey[]>('trusted_keys'))
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setKeysLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let disposed = false
+    invoke<SystemInfo>('system_info')
+      .then((next) => {
+        if (!disposed) setInfo(next)
+      })
+      .catch((err) => {
+        if (!disposed) setError(String(err))
+      })
+      .finally(() => {
+        if (!disposed) setLoading(false)
+      })
+    invoke<InstalledApp[]>('installed_apps')
+      .then(async (next) => {
+        if (disposed) return
+        setApps(next)
+        try {
+          const cached = await invoke<UpdateStatus | null>('update_status')
+          if (disposed) return
+          setUpdateStatus(cached)
+          setUpdates(updatesFromStatus(cached, next))
+        } catch {
+          if (!disposed) setUpdateStatus(null)
+        }
+      })
+      .catch((err) => {
+        if (!disposed) setError(String(err))
+      })
+      .finally(() => {
+        if (!disposed) setAppsLoading(false)
+      })
+    invoke<string[]>('sandbox_optouts')
+      .then((next) => {
+        if (!disposed) setSandboxOptouts(new Set(next))
+      })
+      .catch((err) => {
+        if (!disposed) setError(String(err))
+      })
+    invoke<string[]>('network_disabled_apps')
+      .then((next) => {
+        if (!disposed) setNetworkDisabled(new Set(next))
+      })
+      .catch((err) => {
+        if (!disposed) setError(String(err))
+      })
+    invoke<TrustedKey[]>('trusted_keys')
+      .then((next) => {
+        if (!disposed) setKeys(next)
+      })
+      .catch((err) => {
+        if (!disposed) setError(String(err))
+      })
+      .finally(() => {
+        if (!disposed) setKeysLoading(false)
+      })
+    return () => {
+      disposed = true
+    }
+  }, [])
+
+  const refreshAll = async () => {
+    await Promise.all([refresh(), refreshApps(), refreshKeys()])
+  }
+
+  const setInputMethod = async (method: string) => {
+    setImeBusy(true)
+    setError(null)
+    try {
+      const current = await invoke<string>('set_input_method', { method })
+      setInfo((prev) => (prev ? { ...prev, input_method: current } : prev))
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setImeBusy(false)
+    }
+  }
+
+  const doLogout = async () => {
+    setLogoutBusy(true)
+    setError(null)
+    try {
+      await invoke('logout')
+    } catch (err) {
+      setError(String(err))
+      setLogoutBusy(false)
+    }
+  }
+
+  const chooseAppImage = async () => {
+    setPickBusy(true)
+    setError(null)
+    try {
+      const path = await invoke<string | null>('pick_appimage')
+      if (path) {
+        setAppPath(path)
+        setAppMessage(null)
+      }
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setPickBusy(false)
+    }
+  }
+
+  const installSelected = async () => {
+    if (!appPath) return
+    setAppBusy(true)
+    setError(null)
+    setAppMessage(null)
+    try {
+      const result = await invoke<string>('install_app', {
+        source: appPath,
+        system: appSystem,
+        replace: appReplace,
+      })
+      setAppMessage(result)
+      setAppPath('')
+      setAppReplace(false)
+      await refreshApps()
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setAppBusy(false)
+    }
+  }
+
+  const checkForUpdate = async (app: InstalledApp) => {
+    setUpdateBusy(app.id)
+    setError(null)
+    try {
+      const next = await invoke<UpdateInfo>('check_app_update', { id: app.id })
+      setUpdates((prev) => ({ ...prev, [app.id]: next }))
+      setAppMessage(
+        next.available
+          ? `${app.name} 可更新到 v${next.latest_version}`
+          : `${app.name} 已是最新版本`,
+      )
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setUpdateBusy(null)
+    }
+  }
+
+  const checkAllUpdates = async () => {
+    setCheckAllBusy(true)
+    setError(null)
+    setAppMessage(null)
+    try {
+      const status = await invoke<UpdateStatus>('check_all_app_updates')
+      setUpdateStatus(status)
+      setUpdates(updatesFromStatus(status, apps))
+      const available = status.results.filter(
+        (result) => result.update?.available,
+      ).length
+      const failed = status.results.filter((result) => result.error).length
+      setAppMessage(
+        `已检查 ${status.results.length} 个应用，${available} 个可更新${
+          failed ? `，${failed} 个检查失败` : ''
+        }`,
+      )
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setCheckAllBusy(false)
+    }
+  }
+
+  const installUpdate = async (app: InstalledApp) => {
+    const update = updates[app.id]
+    if (!update?.available || !update.signature_verified) return
+    setUpdateBusy(app.id)
+    setError(null)
+    setAppMessage(null)
+    try {
+      const result = await invoke<string>('update_app', { id: app.id })
+      setAppMessage(result)
+      await refreshApps()
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setUpdateBusy(null)
+    }
+  }
+
+  const reimportApp = (app: InstalledApp) => {
+    setAppPath(app.source_path)
+    setAppSystem(app.system)
+    setAppReplace(true)
+    setAppMessage(
+      `已选择 ${app.name} 的来源文件；点击“导入”替换同 ID 的应用，并清除沙箱授权、文件访问和网络设置。`,
+    )
+  }
+
+  const removeApp = async (app: InstalledApp) => {
+    setAppBusy(true)
+    setError(null)
+    setAppMessage(null)
+    try {
+      await invoke('uninstall_app', { id: app.id })
+      setAppMessage(`已卸载 ${app.name}`)
+      await refreshApps()
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setAppBusy(false)
+    }
+  }
+
+  const setAppSandbox = async (app: InstalledApp, sandboxed: boolean) => {
+    setSandboxBusy(app.id)
+    setError(null)
+    setAppMessage(null)
+    try {
+      const result = await invoke<string>('set_app_sandbox', {
+        id: app.id,
+        sandboxed,
+      })
+      setAppMessage(result)
+      await refreshApps()
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setSandboxBusy(null)
+    }
+  }
+
+  const setAppNetwork = async (app: InstalledApp, online: boolean) => {
+    setNetworkBusy(app.id)
+    setError(null)
+    setAppMessage(null)
+    try {
+      const result = await invoke<string>('set_app_network', {
+        id: app.id,
+        online,
+      })
+      setAppMessage(result)
+      await refreshApps()
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setNetworkBusy(null)
+    }
+  }
+
+  const loadPermissions = async (appId: string) => {
+    const grants = await invoke<SandboxPermission[]>('app_permissions', {
+      id: appId,
+    })
+    setPermissions(grants)
+  }
+
+  const openPermissions = async (app: InstalledApp) => {
+    setPermissionsApp(app)
+    setPermissions([])
+    setPermissionsLoading(true)
+    setError(null)
+    try {
+      const [grants, presets] = await Promise.all([
+        invoke<SandboxPermission[]>('app_permissions', { id: app.id }),
+        invoke<string[]>('sandbox_permission_presets'),
+      ])
+      setPermissions(grants)
+      setPermissionPresets(presets)
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setPermissionsLoading(false)
+    }
+  }
+
+  const closePermissions = () => {
+    if (permissionBusy) return
+    setPermissionsApp(null)
+    setPermissions([])
+  }
+
+  const addPermission = async (path: string, readOnly: boolean) => {
+    if (!permissionsApp) return
+    setPermissionBusy(true)
+    setError(null)
+    setAppMessage(null)
+    try {
+      await invoke('set_app_permission', {
+        id: permissionsApp.id,
+        path,
+        readOnly,
+      })
+      setAppMessage(
+        `已允许 ${permissionsApp.name} 访问 ${path}（${readOnly ? '只读' : '读写'}）`,
+      )
+      await loadPermissions(permissionsApp.id)
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setPermissionBusy(false)
+    }
+  }
+
+  const removePermission = async (path: string) => {
+    if (!permissionsApp) return
+    setPermissionBusy(true)
+    setError(null)
+    setAppMessage(null)
+    try {
+      await invoke('remove_app_permission', {
+        id: permissionsApp.id,
+        path,
+      })
+      setAppMessage(`已撤销 ${permissionsApp.name} 对 ${path} 的访问`)
+      await loadPermissions(permissionsApp.id)
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setPermissionBusy(false)
+    }
+  }
+
+  const choosePermissionDirectory = async () => {
+    setPermissionBusy(true)
+    setError(null)
+    try {
+      const path = await invoke<string | null>('pick_directory')
+      if (path) {
+        await addPermission(path, true)
+      }
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setPermissionBusy(false)
+    }
+  }
+
+  const choosePublicKey = async () => {
+    setKeyPickBusy(true)
+    setError(null)
+    try {
+      const path = await invoke<string | null>('pick_public_key')
+      if (path) {
+        setKeyPath(path)
+        setKeyMessage(null)
+      }
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setKeyPickBusy(false)
+    }
+  }
+
+  const trustSelectedKey = async () => {
+    const id = keyId.trim()
+    if (!keyPath || !id) return
+    setKeyBusy(true)
+    setError(null)
+    setKeyMessage(null)
+    try {
+      const result = await invoke<string>('trust_key', {
+        source: keyPath,
+        keyId: id,
+        system: keySystem,
+      })
+      setKeyMessage(result)
+      setKeyPath('')
+      setKeyId('')
+      await refreshKeys()
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setKeyBusy(false)
+    }
+  }
+
+  const removeTrustedKey = async (key: TrustedKey) => {
+    setKeyBusy(true)
+    setError(null)
+    setKeyMessage(null)
+    try {
+      const result = await invoke<string>('untrust_key', {
+        keyId: key.key_id,
+        system: key.system,
+      })
+      setKeyMessage(result)
+      await refreshKeys()
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setKeyBusy(false)
+    }
+  }
+
+  const setKeyRevoked = async (key: TrustedKey, revoked: boolean) => {
+    setKeyBusy(true)
+    setError(null)
+    setKeyMessage(null)
+    try {
+      const command = revoked ? 'revoke_key' : 'unrevoke_key'
+      const result = await invoke<string>(command, {
+        keyId: key.key_id,
+        system: key.system,
+      })
+      setKeyMessage(result)
+      await refreshKeys()
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setKeyBusy(false)
+    }
+  }
+
+  const hasUpdatableApps = apps.some(
+    (app) => app.kind === 'iapp' && app.update_url.trim() !== '',
+  )
+  const cachedAvailable =
+    updateStatus?.results.filter((result) => result.update?.available).length ??
+    0
+  const cachedErrors =
+    updateStatus?.results.filter((result) => result.error).length ?? 0
+
+  return (
+    <div className="settings">
+      <header className="settings__header">
+        <div>
+          <Typography.Title className="settings__title" heading={3}>
+            Yimi 设置
+          </Typography.Title>
+          <Typography.Text type="tertiary">
+            Semi Design · Yimi Desktop
+          </Typography.Text>
+        </div>
+        <Button
+          icon={<IconRefresh />}
+          loading={loading || appsLoading}
+          onClick={() => void refreshAll()}
+        >
+          刷新
+        </Button>
+      </header>
+
+      {error && (
+        <Banner
+          className="settings__banner"
+          type="danger"
+          description={error}
+          onClose={() => setError(null)}
+        />
+      )}
+
+      <Tabs className="settings__tabs" defaultActiveKey="about">
+        <TabPane tab="关于" itemKey="about">
+          <Card className="settings__card" title="系统信息">
+            {info ? (
+              <div className="settings__rows">
+                <InfoRow label="主机名" value={info.hostname} />
+                <InfoRow label="系统" value={info.os} />
+                <InfoRow label="内核" value={info.kernel} />
+                <InfoRow label="会话" value={info.session} />
+                <InfoRow label="合成器" value={info.compositor} />
+                <InfoRow label="屏幕" value={info.screen} />
+                <InfoRow label="键盘布局" value={info.keyboard_layout} />
+                <InfoRow label="当前输入法" value={info.input_method} />
+              </div>
+            ) : (
+              <Typography.Text type="tertiary">
+                {loading ? '正在读取系统信息…' : '没有系统信息'}
+              </Typography.Text>
+            )}
+          </Card>
+        </TabPane>
+
+        <TabPane tab="输入法" itemKey="ime">
+          <Card className="settings__card" title="fcitx5">
+            <Space vertical className="settings__stack">
+              <div className="settings__ime-state">
+                <Typography.Text type="tertiary">当前输入法</Typography.Text>
+                <Tag
+                  color={info?.input_method === 'pinyin' ? 'blue' : 'grey'}
+                  size="large"
+                >
+                  {info?.input_method ?? '未知'}
+                </Tag>
+              </div>
+              <Typography.Text type="tertiary">
+                在 Yimi 会话里按 Ctrl+Space 也可以切换中英文。
+              </Typography.Text>
+              <Space>
+                <Button
+                  type="primary"
+                  theme="solid"
+                  loading={imeBusy}
+                  onClick={() => void setInputMethod('pinyin')}
+                >
+                  切换到拼音
+                </Button>
+                <Button
+                  loading={imeBusy}
+                  onClick={() => void setInputMethod('keyboard')}
+                >
+                  切换到英文
+                </Button>
+                <Button
+                  loading={imeBusy}
+                  onClick={() => void setInputMethod('toggle')}
+                >
+                  切换
+                </Button>
+              </Space>
+            </Space>
+          </Card>
+        </TabPane>
+
+        <TabPane tab="应用" itemKey="apps">
+          <div className="settings__apps">
+            <Card className="settings__card" title="导入 AppImage">
+              <Space vertical className="settings__stack">
+                <Typography.Text type="tertiary">
+                  AppImage 会先解包，再安装为 ~/Applications/*.iapp；不依赖 FUSE。
+                  系统级安装需要管理员权限。
+                </Typography.Text>
+                <div className="settings__import-row">
+                  <Input
+                    value={appPath}
+                    readOnly
+                    placeholder="尚未选择 AppImage"
+                  />
+                  <Button loading={pickBusy} onClick={() => void chooseAppImage()}>
+                    选择文件
+                  </Button>
+                </div>
+                <div className="settings__switch-row">
+                  <Switch
+                    checked={appSystem}
+                    disabled={appBusy}
+                    onChange={setAppSystem}
+                  />
+                  <Typography.Text>
+                    安装到 /Applications（系统级）
+                  </Typography.Text>
+                </div>
+                <div className="settings__switch-row">
+                  <Switch
+                    checked={appReplace}
+                    disabled={appBusy}
+                    onChange={setAppReplace}
+                  />
+                  <Typography.Text>替换同 ID 的已有 .iapp</Typography.Text>
+                </div>
+                <Space>
+                  <Button
+                    type="primary"
+                    theme="solid"
+                    loading={appBusy}
+                    disabled={!appPath}
+                    onClick={() => void installSelected()}
+                  >
+                    导入
+                  </Button>
+                  {appPath && (
+                    <Button
+                      disabled={appBusy}
+                      onClick={() => {
+                        setAppPath('')
+                        setAppReplace(false)
+                      }}
+                    >
+                      清除
+                    </Button>
+                  )}
+                </Space>
+                {appMessage && (
+                  <Banner
+                    className="settings__banner"
+                    type="success"
+                    description={appMessage}
+                    onClose={() => setAppMessage(null)}
+                  />
+                )}
+              </Space>
+            </Card>
+
+            <Card
+              className="settings__card"
+              title={`已安装应用 (${apps.length})`}
+              headerExtraContent={
+                <Space>
+                  <Button
+                    size="small"
+                    loading={checkAllBusy}
+                    disabled={appsLoading || !hasUpdatableApps}
+                    onClick={() => void checkAllUpdates()}
+                  >
+                    全部检查
+                  </Button>
+                  <Button
+                    size="small"
+                    loading={appsLoading}
+                    onClick={() => void refreshApps()}
+                  >
+                    刷新
+                  </Button>
+                </Space>
+              }
+            >
+              {updateStatus && (
+                <Typography.Text
+                  type="tertiary"
+                  className="settings__update-status"
+                >
+                  最近检查：{formatCheckedAt(updateStatus.checked_at)}；
+                  {cachedAvailable} 个可更新
+                  {cachedErrors ? `，${cachedErrors} 个检查失败` : ''}
+                </Typography.Text>
+              )}
+              {appsLoading && apps.length === 0 ? (
+                <Typography.Text type="tertiary">
+                  正在扫描 Applications…
+                </Typography.Text>
+              ) : apps.length === 0 ? (
+                <Typography.Text type="tertiary">
+                  还没有安装应用。选择 AppImage 导入后会出现在这里。
+                </Typography.Text>
+              ) : (
+                <div className="settings__apps-list">
+                  {apps.map((app) => (
+                    <InstalledAppRow
+                      key={app.id}
+                      app={app}
+                      busy={appBusy}
+                      sandboxed={!sandboxOptouts.has(app.id)}
+                      sandboxBusy={sandboxBusy === app.id}
+                      networkDisabled={networkDisabled.has(app.id)}
+                      networkBusy={networkBusy === app.id}
+                      update={updates[app.id]}
+                      updateBusy={updateBusy === app.id}
+                      onCheckUpdate={(entry) => void checkForUpdate(entry)}
+                      onUpdate={(entry) => void installUpdate(entry)}
+                      onReimport={reimportApp}
+                      onRemove={(entry) => void removeApp(entry)}
+                      onSetSandbox={(entry, next) =>
+                        void setAppSandbox(entry, next)
+                      }
+                      onPermissions={(entry) => void openPermissions(entry)}
+                      onSetNetwork={(entry, next) =>
+                        void setAppNetwork(entry, next)
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+
+          <Modal
+            title={
+              permissionsApp
+                ? `文件访问 — ${permissionsApp.name}`
+                : '文件访问'
+            }
+            visible={permissionsApp !== null}
+            onCancel={closePermissions}
+            footer={null}
+            width={640}
+          >
+            <Typography.Text type="tertiary">
+              默认只能访问沙箱私有 HOME。这里授权的宿主目录会直接 bind 到沙箱中的同一路径；只授予确实需要的目录。
+            </Typography.Text>
+            {permissionsLoading ? (
+              <Typography.Text type="tertiary">正在读取权限…</Typography.Text>
+            ) : (
+              <>
+                <div className="settings__grants">
+                  {permissions.length === 0 ? (
+                    <Typography.Text type="tertiary">
+                      还没有文件访问授权。
+                    </Typography.Text>
+                  ) : (
+                    permissions.map((grant) => (
+                      <div className="settings__grant" key={grant.path}>
+                        <Typography.Text
+                          className="settings__grant-path"
+                          ellipsis={{ showTooltip: true }}
+                        >
+                          {grant.path}
+                        </Typography.Text>
+                        <Space className="settings__grant-actions">
+                          <Select
+                            size="small"
+                            value={grant.read_only ? 'ro' : 'rw'}
+                            disabled={permissionBusy}
+                            style={{ width: 92 }}
+                            optionList={[
+                              { value: 'ro', label: '只读' },
+                              { value: 'rw', label: '读写' },
+                            ]}
+                            onChange={(value) =>
+                              void addPermission(
+                                grant.path,
+                                String(value) === 'ro',
+                              )
+                            }
+                          />
+                          <Button
+                            size="small"
+                            type="danger"
+                            theme="borderless"
+                            disabled={permissionBusy}
+                            onClick={() => void removePermission(grant.path)}
+                          >
+                            移除
+                          </Button>
+                        </Space>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <div className="settings__grant-presets">
+                  {permissionPresets.map((path) => {
+                    const name = path.split('/').filter(Boolean).pop() ?? path
+                    return (
+                      <Button
+                        key={path}
+                        size="small"
+                        type="tertiary"
+                        disabled={permissionBusy}
+                        onClick={() => void addPermission(path, true)}
+                      >
+                        + {name}
+                      </Button>
+                    )
+                  })}
+                  <Button
+                    size="small"
+                    disabled={permissionBusy}
+                    onClick={() => void choosePermissionDirectory()}
+                  >
+                    选择目录…
+                  </Button>
+                </div>
+              </>
+            )}
+          </Modal>
+        </TabPane>
+
+
+        <TabPane tab="安全" itemKey="security">
+          <div className="settings__apps">
+            <Card
+              className="settings__card"
+              title="更新签名密钥"
+              headerExtraContent={
+                <Button
+                  size="small"
+                  loading={keysLoading}
+                  onClick={() => void refreshKeys()}
+                >
+                  刷新
+                </Button>
+              }
+            >
+              <Space vertical className="settings__stack">
+                <Typography.Text type="tertiary">
+                  更新清单只有用这里信任的 Ed25519 公钥签名后才能下载安装。
+                  公钥导入后立即生效，删除即吊销；系统级公钥需要管理员权限。
+                </Typography.Text>
+                <div className="settings__import-row">
+                  <Input
+                    value={keyPath}
+                    readOnly
+                    placeholder="尚未选择 Ed25519 公钥（PEM）"
+                  />
+                  <Button
+                    loading={keyPickBusy}
+                    disabled={keyBusy}
+                    onClick={() => void choosePublicKey()}
+                  >
+                    选择公钥
+                  </Button>
+                </div>
+                <div className="settings__import-row">
+                  <Input
+                    value={keyId}
+                    placeholder="key_id，例如 yimi-release"
+                    disabled={keyBusy}
+                    onChange={setKeyId}
+                  />
+                </div>
+                <div className="settings__switch-row">
+                  <Switch
+                    checked={keySystem}
+                    disabled={keyBusy}
+                    onChange={setKeySystem}
+                  />
+                  <Typography.Text>
+                    安装到 /etc/yimi/trusted-keys（系统级）
+                  </Typography.Text>
+                </div>
+                <Space>
+                  <Button
+                    type="primary"
+                    theme="solid"
+                    loading={keyBusy}
+                    disabled={!keyPath || !keyId.trim()}
+                    onClick={() => void trustSelectedKey()}
+                  >
+                    信任公钥
+                  </Button>
+                  {(keyPath || keyId) && (
+                    <Button
+                      disabled={keyBusy}
+                      onClick={() => {
+                        setKeyPath('')
+                        setKeyId('')
+                      }}
+                    >
+                      清除
+                    </Button>
+                  )}
+                </Space>
+                {keyMessage && (
+                  <Banner
+                    className="settings__banner"
+                    type="success"
+                    description={keyMessage}
+                    onClose={() => setKeyMessage(null)}
+                  />
+                )}
+                <div className="settings__keys">
+                  {keysLoading && keys.length === 0 ? (
+                    <Typography.Text type="tertiary">
+                      正在读取信任公钥…
+                    </Typography.Text>
+                  ) : keys.length === 0 ? (
+                    <Typography.Text type="tertiary">
+                      还没有信任任何更新公钥。未签名的更新会被拒绝。
+                    </Typography.Text>
+                  ) : (
+                    keys.map((key) => (
+                      <div
+                        className="settings__key"
+                        key={`${key.system}-${key.key_id}`}
+                      >
+                        <div className="settings__key-main">
+                          <div className="settings__key-title">
+                            <Typography.Text strong>
+                              {key.key_id}
+                            </Typography.Text>
+                            <Tag
+                              color={key.system ? 'grey' : 'blue'}
+                              size="small"
+                            >
+                              {key.system ? '系统' : '用户'}
+                            </Tag>
+                            {key.revoked && (
+                              <Tag color="red" size="small">
+                                已吊销
+                              </Tag>
+                            )}
+                          </div>
+                          <Typography.Text
+                            type="tertiary"
+                            className="settings__key-path"
+                          >
+                            {key.path}
+                          </Typography.Text>
+                        </div>
+                        <Space>
+                          {key.revoked ? (
+                            <Button
+                              size="small"
+                              type="primary"
+                              loading={keyBusy}
+                              onClick={() => void setKeyRevoked(key, false)}
+                            >
+                              解除吊销
+                            </Button>
+                          ) : (
+                            <Popconfirm
+                              content={
+                                key.system
+                                  ? `吊销系统级公钥 ${key.key_id} 需要管理员权限。确定吊销？`
+                                  : `吊销公钥 ${key.key_id} 后，直到解除吊销前，使用它签名的更新都会被拒绝。确定？`
+                              }
+                              onConfirm={() => void setKeyRevoked(key, true)}
+                            >
+                              <Button
+                                size="small"
+                                type="warning"
+                                loading={keyBusy}
+                              >
+                                吊销
+                              </Button>
+                            </Popconfirm>
+                          )}
+                          <Popconfirm
+                            content={
+                              key.system
+                                ? `删除系统级公钥 ${key.key_id} 需要管理员权限。确定删除？`
+                                : `删除公钥 ${key.key_id} 后，使用它签名的更新将无法安装。确定？`
+                            }
+                            onConfirm={() => void removeTrustedKey(key)}
+                          >
+                            <Button
+                              size="small"
+                              type="danger"
+                              loading={keyBusy}
+                            >
+                              删除
+                            </Button>
+                          </Popconfirm>
+                        </Space>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Space>
+            </Card>
+          </div>
+        </TabPane>
+
+        <TabPane tab="会话" itemKey="session">
+          <Card className="settings__card" title="当前会话">
+            <Space vertical className="settings__stack">
+              <InfoRow label="会话类型" value={info?.session ?? '未知'} />
+              <InfoRow label="合成器" value={info?.compositor ?? '未知'} />
+              <Typography.Text type="tertiary">
+                注销后会回到 SDDM 或启动 Yimi 的 TTY。Plasma 仍然保留在
+                SDDM 会话列表中。
+              </Typography.Text>
+              {confirmLogout ? (
+                <Space>
+                  <Button onClick={() => setConfirmLogout(false)}>取消</Button>
+                  <Button
+                    type="danger"
+                    theme="solid"
+                    loading={logoutBusy}
+                    onClick={() => void doLogout()}
+                  >
+                    确认注销
+                  </Button>
+                </Space>
+              ) : (
+                <Button
+                  type="danger"
+                  onClick={() => setConfirmLogout(true)}
+                >
+                  注销当前会话
+                </Button>
+              )}
+            </Space>
+          </Card>
+        </TabPane>
+
+        <TabPane tab="外观" itemKey="appearance">
+          <Card className="settings__card" title="外观">
+            <Space vertical className="settings__stack">
+              <div className="settings__ime-state">
+                <Typography.Text type="tertiary">设计系统</Typography.Text>
+                <Tag color="blue" size="large">
+                  Semi Design
+                </Tag>
+              </div>
+              <div className="settings__ime-state">
+                <Typography.Text type="tertiary">主题</Typography.Text>
+                <Tag color="grey" size="large">
+                  暗色
+                </Tag>
+              </div>
+              <Typography.Text type="tertiary">
+                主题切换、壁纸与强调色会在后续版本加入；这里暂不做假开关。
+              </Typography.Text>
+            </Space>
+          </Card>
+        </TabPane>
+      </Tabs>
+    </div>
+  )
+}

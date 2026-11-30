@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Yimi Dock 的默认能力集",
+  "windows": ["main", "menu"],
+  "permissions": ["core:default"]
+}

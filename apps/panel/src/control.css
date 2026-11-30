@@ -1,0 +1,71 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--semi-color-text-0);
+  font-family:
+    'Noto Sans CJK SC',
+    'Noto Sans',
+    system-ui,
+    sans-serif;
+}
+
+.control-layer {
+  position: fixed;
+  inset: 0;
+}
+
+.control-card {
+  position: fixed;
+  top: 44px;
+  right: 12px;
+  width: 280px;
+  height: 240px;
+}
+
+.control {
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--semi-border-radius-large);
+  background: var(--semi-color-bg-1);
+  box-shadow: var(--semi-shadow-elevated);
+}
+
+.control .semi-card-body {
+  padding: 10px 12px 12px;
+}
+
+.control__actions {
+  width: 100%;
+}
+
+.control__actions .semi-button {
+  width: 100%;
+}
+
+.control__error {
+  margin-bottom: 8px;
+}
+
+.control__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+  min-height: 120px;
+}
+
+.control__confirm-actions {
+  width: 100%;
+}
+
+.control__confirm-actions .semi-button {
+  flex: 1;
+}

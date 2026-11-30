@@ -1,0 +1,99 @@
+/*
+ * 顶栏。
+ *
+ * 表面是一层半透明黑 + 背景模糊：颜色由 `rgba(var(--semi-black), α)` 派生，
+ * 是 Semi 的「黑」token 而不是新写的 hex；文字一律用 `--semi-color-white`。
+ * 这样顶栏在浅色壁纸、深色壁纸、浅色主题、深色主题四种组合下观感一致，
+ * 也不需要为 `body[theme-mode=dark]` 再写一套。
+ */
+
+.topbar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: var(--z-topbar);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--dsk-topbar-h);
+  padding: 0 8px;
+  background-color: rgba(var(--semi-black), 0.42);
+  backdrop-filter: blur(18px);
+  color: var(--semi-color-white);
+  font-size: 13px;
+  user-select: none;
+}
+
+/* ── 顶栏按钮 ────────────────────────────────────────────────────────── */
+.topbar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--semi-border-radius-medium);
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.topbar__btn:hover {
+  background-color: rgba(var(--semi-white), 0.16);
+}
+
+.topbar__btn:focus-visible {
+  outline: 2px solid var(--semi-color-white);
+  outline-offset: 1px;
+}
+
+/* 「活动」打开态与托盘打开态共用：用白色浅底表示已展开 */
+.topbar__btn--open {
+  background-color: rgba(var(--semi-white), 0.22);
+}
+
+.topbar__activities {
+  font-weight: 600;
+}
+
+.topbar__btn--pill {
+  padding: 0 8px;
+}
+
+.topbar__glyph {
+  display: inline-flex;
+  align-items: center;
+  font-size: 16px;
+}
+
+.topbar__glyph--off {
+  opacity: 0.42;
+}
+
+/* ── 中间的时钟 ──────────────────────────────────────────────────────── */
+.topbar__clock {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 8px;
+}
+
+.topbar__clock-date,
+.topbar__clock-time {
+  line-height: 1;
+}
+
+.topbar__clock-time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 右侧托盘 ────────────────────────────────────────────────────────── */
+.topbar__tray {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}

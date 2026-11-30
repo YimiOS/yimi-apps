@@ -1,0 +1,150 @@
+/* 「文件」应用。所有颜色、圆角、间距均消费 Semi token。 */
+
+.files {
+  display: flex;
+  height: 100%;
+  background-color: var(--semi-color-bg-0);
+}
+
+/* ── 侧边栏 ──────────────────────────────────────────────────────────── */
+.files__sidebar {
+  flex: 0 0 200px;
+  padding: 8px 4px;
+  overflow: auto;
+  background-color: var(--semi-color-bg-1);
+  border-right: 1px solid var(--semi-color-border);
+}
+
+/* ── 主区域 ──────────────────────────────────────────────────────────── */
+.files__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.files__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.files__crumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.files__toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.files__search {
+  width: 160px;
+}
+
+/* ── 内容区 ──────────────────────────────────────────────────────────── */
+.files__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.files__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 160px;
+}
+
+.files__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.files__icon {
+  flex: 0 0 auto;
+  color: var(--semi-color-text-2);
+}
+
+/* 文件夹沿用「文件」应用图标的蓝，保持与 Dock 一致 */
+.files__icon--folder {
+  color: var(--semi-blue-5);
+}
+
+.files__filename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 图标视图 ────────────────────────────────────────────────────────── */
+.files__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 4px;
+  padding: 12px;
+}
+
+.files__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--semi-border-radius-medium);
+  background: none;
+  color: var(--semi-color-text-0);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--dsk-dur-fast) var(--dsk-ease-out),
+    border-color var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.files__tile:hover {
+  background-color: var(--semi-color-fill-0);
+}
+
+.files__tile--selected {
+  background-color: var(--semi-color-primary-light-default);
+  border-color: var(--semi-color-primary-light-active);
+}
+
+.files__tile-icon {
+  font-size: 40px;
+  color: var(--semi-color-text-2);
+}
+
+.files__tile-name {
+  max-width: 100%;
+  font-size: 12px;
+  text-align: center;
+  /* 名称最多两行 */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+/* ── 状态栏 ──────────────────────────────────────────────────────────── */
+.files__statusbar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 12px;
+  border-top: 1px solid var(--semi-color-border);
+  background-color: var(--semi-color-bg-1);
+}

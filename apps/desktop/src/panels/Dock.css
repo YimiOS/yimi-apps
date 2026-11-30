@@ -1,0 +1,128 @@
+/*
+ * 左侧 Dock。
+ *
+ * 与顶栏同一套做法：表面是半透明黑（`rgba(var(--semi-black), α)`）+ 背景模糊，
+ * 前景只用 `--semi-color-white` 与透明度，因此不区分浅色/深色主题。
+ * Dock 的宽度由几何常量 DOCK_W 决定（见 wm/geometry.ts），窗口的可用区域
+ * 就是按它扣出来的。
+ */
+
+.dock {
+  position: absolute;
+  top: var(--dsk-topbar-h);
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-dock);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--dsk-dock-w);
+  /* Dock 本体不吃事件，只有里面的面板吃，避免挡住窗口边缘的缩放手把 */
+  pointer-events: none;
+}
+
+.dock__panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-height: calc(100% - 24px);
+  padding: 8px;
+  border-radius: var(--semi-border-radius-large);
+  background-color: rgba(var(--semi-black), 0.38);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--semi-shadow-elevated);
+  pointer-events: auto;
+}
+
+/* ── 单个启动项 ──────────────────────────────────────────────────────── */
+.dock__slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Semi 的 Tooltip/Dropdown 可能给子元素套一层 span，让它同样参与 flex 居中 */
+.dock__slot > .semi-tooltip-wrapper,
+.dock__slot > .semi-dropdown-trigger,
+.dock__slot .semi-tooltip-wrapper {
+  display: flex;
+}
+
+.dock__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: var(--semi-border-radius-medium);
+  background-color: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--dsk-dur-fast) var(--dsk-ease-out),
+    transform var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.dock__item:hover {
+  background-color: rgba(var(--semi-white), 0.16);
+}
+
+.dock__item:active {
+  transform: scale(0.94);
+}
+
+.dock__item:focus-visible {
+  outline: 2px solid var(--semi-color-white);
+  outline-offset: 1px;
+}
+
+/* ── 运行中指示点（Ubuntu 放在图标左侧）──────────────────────────────── */
+.dock__dot {
+  position: absolute;
+  top: 50%;
+  left: -7px;
+  width: 3px;
+  height: 3px;
+  border-radius: var(--semi-border-radius-circle);
+  background-color: transparent;
+  transform: translateY(-50%);
+  transition:
+    height var(--dsk-dur-fast) var(--dsk-ease-out),
+    background-color var(--dsk-dur-fast) var(--dsk-ease-out);
+}
+
+.dock__dot--on {
+  background-color: rgba(var(--semi-white), 0.62);
+}
+
+/* 聚焦的窗口把点拉成一小段竖条，和 GNOME 的语义一致 */
+.dock__dot--active {
+  height: 18px;
+  background-color: var(--semi-color-white);
+}
+
+/* ── 分隔线与「显示应用程序」────────────────────────────────────────── */
+.dock__separator {
+  width: 28px;
+  height: 1px;
+  margin: 2px 0;
+  background-color: rgba(var(--semi-white), 0.28);
+}
+
+.dock__item--apps {
+  color: var(--semi-color-white);
+}
+
+.dock__apps-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--semi-border-radius-medium);
+  background-color: rgba(var(--semi-white), 0.18);
+  font-size: 20px;
+}
