@@ -54,7 +54,7 @@
 
 - `apps/settings/src-tauri` 的命令与 `crates/appimport`、`desktop-index`。
 - `shell-core::sysinfo`、`indicators`（音量/网络/电池/输入法/通知）的读取逻辑。
-- `yimi-appkit` 不适用（Tauri 前端用 Semi）；但可以复用 `yimi-platform` 的路径/日志约定。
+- `yimi-appkit` 不适用（Tauri 前端用 TDesign）；但可以复用 `yimi-platform` 的路径/日志约定。
 
 不能复用：
 
@@ -65,7 +65,7 @@
 ### 4.1 架构
 
 ```
-apps/settings/src/            React + Semi 前端（保留）
+apps/settings/src/            React + TDesign 前端（保留）
   App.tsx                     侧栏 + 分区路由
   sections/*.tsx              每个设置模块
   api.ts                      invoke 封装（类型化）
@@ -90,13 +90,13 @@ crates/settings-core/         无 Tauri/GTK
 
 ### 4.2 前端
 
-- 布局：`AdwNavigationSplitView` 的 Web 等价物（Semi `Layout.Sider` + 内容区），左侧分组：系统 / 硬件 / 网络 / 个人 / 应用 / 安全 / 关于。
+- 布局：`AdwNavigationSplitView` 的 Web 等价物（TDesign `Layout` 侧栏 + 内容区），左侧分组：系统 / 硬件 / 网络 / 个人 / 应用 / 安全 / 关于。
 - 保留现有页签的入口，不删除已有功能。
 - 每个模块：
   - 加载态、错误态、空态（设备不存在）。
   - 保存按钮/自动保存二选一；危险操作二次确认。
   - 显示「当前值 / 默认值 / 应用后」。
-- 不引入第二份 Semi 副本；版本仍精确锁定 `2.104.0`。
+- 不引入第二份 TDesign 副本；版本精确锁定 `tdesign-react@1.19.0` / `tdesign-icons-react@0.6.12`。
 
 ### 4.3 各模块后端
 
@@ -130,7 +130,7 @@ crates/settings-core/         无 Tauri/GTK
 | 依赖 | 用途 | 许可 |
 | --- | --- | --- |
 | Tauri 2 | 应用壳 | MIT/Apache |
-| React 19 + Semi 2.104.0 | UI | MIT |
+| React 19 + TDesign 1.19.0 | UI | MIT |
 | `serde`/`serde_json` | 命令数据 | MIT/Apache |
 | `zbus`（P2） | NetworkManager/BlueZ/logind | MIT |
 | `toml`/`kdl`（P2） | 配置读写 | MIT |

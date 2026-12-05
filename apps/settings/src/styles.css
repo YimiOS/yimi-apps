@@ -10,8 +10,8 @@ body,
 }
 
 body {
-  background: var(--semi-color-bg-0);
-  color: var(--semi-color-text-0);
+  background: var(--td-bg-color-page, #0f1115);
+  color: var(--td-text-color-primary, #e6e6e6);
   font-family:
     'Noto Sans CJK SC',
     'Noto Sans',
@@ -37,9 +37,11 @@ body {
   padding-bottom: 12px;
 }
 
-.settings__title.semi-typography {
+.settings__title {
   margin: 0 0 2px;
-  color: var(--semi-color-text-0);
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--td-text-color-primary, #e6e6e6);
 }
 
 .settings__banner {
@@ -53,8 +55,8 @@ body {
 
 .settings__card {
   margin-top: 12px;
-  border: 1px solid var(--semi-color-border);
-  background: var(--semi-color-bg-1);
+  border: 1px solid var(--td-border-level-1-color, #2a2d34);
+  background: var(--td-bg-color-container, #17181c);
 }
 
 .settings__rows {
@@ -67,23 +69,28 @@ body {
   grid-template-columns: 120px 1fr;
   gap: 16px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--semi-color-border);
+  border-bottom: 1px solid var(--td-border-level-1-color, #2a2d34);
 }
 
 .settings__row:last-child {
   border-bottom: 0;
 }
 
-.settings__label.semi-typography {
-  color: var(--semi-color-text-2);
+.settings__label {
+  color: var(--td-text-color-placeholder, #8b8f99);
 }
 
-.settings__value.semi-typography {
+.settings__value {
   overflow-wrap: anywhere;
-  color: var(--semi-color-text-1);
+  color: var(--td-text-color-secondary, #c3c6cf);
 }
 
 .settings__stack {
+  width: 100%;
+  align-items: stretch;
+}
+
+.settings__stack .t-space-item {
   width: 100%;
 }
 
@@ -93,7 +100,7 @@ body {
   gap: 12px;
 }
 
-.settings__ime-state .semi-tag {
+.settings__ime-state .t-tag {
   max-width: 100%;
 }
 
@@ -111,7 +118,7 @@ body {
   width: 100%;
 }
 
-.settings__import-row .semi-input-wrapper {
+.settings__import-row .t-input__wrap {
   flex: 1;
   min-width: 0;
 }
@@ -134,23 +141,23 @@ body {
   align-items: flex-start;
   gap: 10px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--semi-color-border);
+  border-bottom: 1px solid var(--td-border-level-1-color, #2a2d34);
 }
 
 .settings__app:last-child {
   border-bottom: 0;
 }
 
-.settings__update-status.semi-typography {
+.settings__update-status {
   display: block;
   margin-bottom: 8px;
   font-size: 12px;
 }
 
-.settings__app-avatar.semi-avatar {
+.settings__app-avatar {
   flex: 0 0 auto;
-  background: var(--semi-color-fill-1);
-  color: var(--semi-color-text-1);
+  background: var(--td-bg-color-component, #24262c);
+  color: var(--td-text-color-secondary, #c3c6cf);
 }
 
 .settings__app-main {
@@ -168,24 +175,24 @@ body {
   gap: 6px;
 }
 
-.settings__app-comment.semi-typography,
-.settings__app-path.semi-typography {
+.settings__app-comment,
+.settings__app-path {
   overflow-wrap: anywhere;
 }
 
-.settings__app-path.semi-typography,
-.settings__app-update.semi-typography {
-  color: var(--semi-color-text-2);
+.settings__app-path,
+.settings__app-update {
+  color: var(--td-text-color-placeholder, #8b8f99);
   font-size: 11px;
 }
 
-.settings__app-update.semi-typography,
-.settings__app-update-info.semi-typography {
+.settings__app-update,
+.settings__app-update-info {
   overflow-wrap: anywhere;
 }
 
-.settings__app-update-info.semi-typography {
-  color: var(--semi-color-text-2);
+.settings__app-update-info {
+  color: var(--td-text-color-placeholder, #8b8f99);
   font-size: 11px;
 }
 
@@ -197,18 +204,10 @@ body {
   padding-top: 1px;
 }
 
-.settings__stack.semi-space-vertical {
-  align-items: stretch;
-}
-
-.settings__stack.semi-space-vertical > .semi-space-item {
-  width: 100%;
-}
-
 .settings__keys {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--semi-color-border);
+  border-top: 1px solid var(--td-border-level-1-color, #2a2d34);
 }
 
 .settings__key {
@@ -217,7 +216,7 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--semi-color-border);
+  border-bottom: 1px solid var(--td-border-level-1-color, #2a2d34);
 }
 
 .settings__key:last-child {
@@ -239,9 +238,9 @@ body {
   gap: 6px;
 }
 
-.settings__key-path.semi-typography {
+.settings__key-path {
   overflow-wrap: anywhere;
-  color: var(--semi-color-text-2);
+  color: var(--td-text-color-placeholder, #8b8f99);
   font-size: 11px;
 }
 
@@ -259,14 +258,17 @@ body {
   gap: 12px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--semi-color-border);
-  border-radius: var(--semi-border-radius-small);
+  border: 1px solid var(--td-border-level-1-color, #2a2d34);
+  border-radius: var(--td-radius-small, 4px);
 }
 
 .settings__grant-path {
   min-width: 0;
   font-size: 12px;
   overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings__grant-actions {

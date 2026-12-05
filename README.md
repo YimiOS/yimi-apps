@@ -8,7 +8,7 @@ Yimi 的应用、共享 crate 与前端工作区。2026-11-30 从
 ```text
 apps/
   desktop/       Tauri 2 Web 原型 / 旧桌面外壳
-  settings/      Tauri 设置（迁移 TDesign）
+  settings/      Tauri 设置（TDesign）
   launchpad/     Launchpad
   panel/ dock/ launcher/   已冻结的 Tauri Shell 原型
   native/        GTK4 原生应用（yimi-appkit + terminal/files/screenshot/archive）

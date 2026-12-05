@@ -5,8 +5,8 @@ import {
   Empty,
   Input,
   Typography,
-} from '@douyinfe/semi-ui'
-import { IconClose, IconSearch } from '@douyinfe/semi-icons'
+} from 'tdesign-react'
+import { CloseIcon, SearchIcon } from 'tdesign-icons-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { DragEvent, KeyboardEvent } from 'react'
 import './styles.css'
@@ -166,7 +166,7 @@ function AppTile({
         {app.icon_data ? (
           <img src={app.icon_data} alt="" draggable={false} />
         ) : (
-          <Avatar className="launchpad__fallback" shape="square" size="large">
+          <Avatar className="launchpad__fallback" shape="round" size="large">
             {initial(app.name)}
           </Avatar>
         )}
@@ -276,27 +276,27 @@ function FolderOverlay({
             className="launchpad__folder-name"
             size="large"
             defaultValue={folder.name}
-            onBlur={(event) => onRename(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.currentTarget.blur()
+            onBlur={(value) => onRename(String(value))}
+            onKeydown={(_, context) => {
+              if (context.e.key === 'Enter') {
+                context.e.currentTarget?.blur()
               }
             }}
           />
-          <Typography.Text type="tertiary">
+          <Typography.Text theme="secondary">
             {apps.length} 个应用
           </Typography.Text>
           <Button
-            theme="borderless"
-            type="danger"
+            variant="text"
+            theme="danger"
             onClick={onDelete}
           >
             删除文件夹
           </Button>
           <Button
-            theme="borderless"
-            type="tertiary"
-            icon={<IconClose />}
+            variant="text"
+            
+            icon={<CloseIcon />}
             aria-label="关闭文件夹"
             onClick={onClose}
           />
@@ -596,7 +596,7 @@ export function App() {
     setOpenFolderId(null)
   }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault()
       if (openFolderId) {
@@ -616,32 +616,31 @@ export function App() {
     <div className="launchpad">
       <header className="launchpad__header">
         <div>
-          <Typography.Title className="launchpad__title" heading={2}>
+          <Typography.Title className="launchpad__title" level="h2">
             启动台
           </Typography.Title>
-          <Typography.Text type="tertiary">
+          <Typography.Text theme="secondary">
             {filtered.length} 个应用
           </Typography.Text>
         </div>
-        <div className="launchpad__search">
+        <div className="launchpad__search" onKeyDown={onKeyDown}>
           <Input
             size="large"
-            prefix={<IconSearch />}
+            prefixIcon={<SearchIcon />}
             placeholder="搜索应用…"
             value={query}
-            showClear
+            clearable
             onChange={(value) => {
               setQuery(value)
               setPage(0)
               setOpenFolderId(null)
             }}
-            onKeyDown={onKeyDown}
           />
         </div>
         <Button
-          theme="borderless"
-          type="tertiary"
-          icon={<IconClose />}
+          variant="text"
+          
+          icon={<CloseIcon />}
           aria-label="关闭启动台"
           title="关闭启动台"
           onClick={close}
@@ -650,13 +649,13 @@ export function App() {
 
       {error && (
         <div className="launchpad__error">
-          <Typography.Text type="danger">{error}</Typography.Text>
+          <Typography.Text theme="error">{error}</Typography.Text>
         </div>
       )}
 
       <main className="launchpad__content">
         {loading ? (
-          <Typography.Text type="tertiary">正在读取应用…</Typography.Text>
+          <Typography.Text theme="secondary">正在读取应用…</Typography.Text>
         ) : visible.length === 0 ? (
           <Empty description={query ? '没有匹配的应用' : '没有找到应用'} />
         ) : (
@@ -718,8 +717,8 @@ export function App() {
 
       <footer className="launchpad__footer">
         <Button
-          theme="borderless"
-          type="tertiary"
+          variant="text"
+          
           disabled={currentPage === 0}
           onClick={() => setPage((value) => Math.max(0, value - 1))}
         >
@@ -742,8 +741,8 @@ export function App() {
           ))}
         </div>
         <Button
-          theme="borderless"
-          type="tertiary"
+          variant="text"
+          
           disabled={currentPage >= pageCount - 1}
           onClick={() =>
             setPage((value) => Math.min(pageCount - 1, value + 1))

@@ -12,11 +12,11 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@douyinfe/semi-icons": "2.104.0",
-    "@douyinfe/semi-ui": "2.104.0",
     "@tauri-apps/api": "^2.12.4",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "tdesign-react": "1.19.0",
+    "tdesign-icons-react": "0.6.12"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.3",

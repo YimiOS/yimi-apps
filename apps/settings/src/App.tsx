@@ -1,21 +1,20 @@
 import { invoke } from '@tauri-apps/api/core'
 import {
+  Alert,
   Avatar,
-  Banner,
   Button,
   Card,
+  Dialog,
   Input,
-  Modal,
   Popconfirm,
   Select,
   Space,
   Switch,
-  TabPane,
   Tabs,
   Tag,
   Typography,
-} from '@douyinfe/semi-ui'
-import { IconRefresh } from '@douyinfe/semi-icons'
+} from 'tdesign-react'
+import { RefreshIcon } from 'tdesign-icons-react'
 import { useCallback, useEffect, useState } from 'react'
 import './styles.css'
 
@@ -109,7 +108,7 @@ function formatCheckedAt(value: number): string {
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="settings__row">
-      <Typography.Text className="settings__label" type="tertiary">
+      <Typography.Text className="settings__label" theme="secondary">
         {label}
       </Typography.Text>
       <Typography.Text className="settings__value">{value}</Typography.Text>
@@ -159,46 +158,48 @@ function InstalledAppRow({
       <div className="settings__app-main">
         <div className="settings__app-title">
           <Typography.Text strong>{app.name}</Typography.Text>
-          <Tag color={app.kind === 'iapp' ? 'blue' : 'violet'} size="small">
+          <Tag theme={app.kind === 'iapp' ? 'primary' : 'default'}
+            variant="light" size="small">
             {kindLabel}
           </Tag>
           {app.system && (
-            <Tag color="grey" size="small">
+            <Tag theme="default" variant="light" size="small">
               系统
             </Tag>
           )}
           {app.kind === 'iapp' && (
-            <Tag color={sandboxed ? 'green' : 'orange'} size="small">
+            <Tag theme={sandboxed ? 'success' : 'warning'}
+              variant="light" size="small">
               {sandboxed ? '沙箱' : '直通'}
             </Tag>
           )}
           {app.kind === 'iapp' && sandboxed && networkDisabled && (
-            <Tag color="orange" size="small">
+            <Tag theme="warning" variant="light" size="small">
               离线
             </Tag>
           )}
           {app.enhanced && (
-            <Tag color="green" size="small">
+            <Tag theme="success" variant="light" size="small">
               增强
             </Tag>
           )}
           {app.version && (
-            <Tag color="grey" size="small">
+            <Tag theme="default" variant="light" size="small">
               v{app.version}
             </Tag>
           )}
           {update?.available && (
-            <Tag color="orange" size="small">
+            <Tag theme="warning" variant="light" size="small">
               可更新 v{update.latest_version}
             </Tag>
           )}
         </div>
-        <Typography.Text type="tertiary" className="settings__app-comment">
+        <Typography.Text theme="secondary" className="settings__app-comment">
           {app.comment || '没有描述'}
         </Typography.Text>
         {app.kind === 'iapp' && (
           <Typography.Text
-            type={sandboxed ? 'tertiary' : 'warning'}
+            theme={sandboxed ? 'secondary' : 'warning'}
             className="settings__app-update-info"
           >
             {sandboxed
@@ -207,12 +208,12 @@ function InstalledAppRow({
           </Typography.Text>
         )}
         {app.update_url && (
-          <Typography.Text type="tertiary" className="settings__app-update">
+          <Typography.Text theme="secondary" className="settings__app-update">
             更新源：{app.update_url}
           </Typography.Text>
         )}
         {update && (
-          <Typography.Text type="tertiary" className="settings__app-update-info">
+          <Typography.Text theme="secondary" className="settings__app-update-info">
             {update.available
               ? `可更新：${update.current_version || '未标记'} → ${update.latest_version}`
               : `已是最新版本：${update.latest_version}`}
@@ -220,18 +221,18 @@ function InstalledAppRow({
           </Typography.Text>
         )}
         {update?.available && update.download_url && (
-          <Typography.Text type="tertiary" className="settings__app-update-info">
+          <Typography.Text theme="secondary" className="settings__app-update-info">
             下载地址：{update.download_url}
           </Typography.Text>
         )}
         {update?.available && !update.sha256 && (
-          <Typography.Text type="danger" className="settings__app-update-info">
+          <Typography.Text theme="error" className="settings__app-update-info">
             更新清单缺少 sha256，已禁用自动下载。
           </Typography.Text>
         )}
         {update?.available && (
           <Typography.Text
-            type={update.signature_verified ? 'success' : 'danger'}
+            theme={update.signature_verified ? 'success' : 'error'}
             className="settings__app-update-info"
           >
             {update.signature_verified
@@ -240,11 +241,11 @@ function InstalledAppRow({
           </Typography.Text>
         )}
         {update?.available && update.next_key_id && (
-          <Typography.Text type="warning" className="settings__app-update-info">
+          <Typography.Text theme="warning" className="settings__app-update-info">
             将轮换签名公钥：{update.next_key_id}
           </Typography.Text>
         )}
-        <Typography.Text type="tertiary" className="settings__app-path">
+        <Typography.Text theme="secondary" className="settings__app-path">
           {app.path}
         </Typography.Text>
       </div>
@@ -252,7 +253,7 @@ function InstalledAppRow({
         {app.kind === 'iapp' && (
           <Button
             size="small"
-            type="tertiary"
+            variant="text"
             disabled={busy || updateBusy || sandboxBusy || networkBusy}
             onClick={() => onPermissions(app)}
           >
@@ -263,7 +264,7 @@ function InstalledAppRow({
           (networkDisabled ? (
             <Button
               size="small"
-              type="tertiary"
+              variant="text"
               loading={networkBusy}
               disabled={busy || updateBusy || sandboxBusy}
               onClick={() => onSetNetwork(app, true)}
@@ -277,7 +278,7 @@ function InstalledAppRow({
             >
               <Button
                 size="small"
-                type="tertiary"
+                variant="text"
                 loading={networkBusy}
                 disabled={busy || updateBusy || sandboxBusy}
               >
@@ -293,7 +294,7 @@ function InstalledAppRow({
             >
               <Button
                 size="small"
-                type="warning"
+                theme="warning"
                 loading={sandboxBusy}
                 disabled={busy || updateBusy}
               >
@@ -331,7 +332,7 @@ function InstalledAppRow({
             >
               <Button
                 size="small"
-                type="primary"
+                theme="primary"
                 loading={updateBusy}
                 disabled={busy || sandboxBusy}
               >
@@ -359,7 +360,7 @@ function InstalledAppRow({
           >
             <Button
               size="small"
-              type="danger"
+              theme="danger"
               disabled={busy || updateBusy || sandboxBusy}
             >
               卸载
@@ -737,7 +738,7 @@ export function App() {
     setPermissions([])
   }
 
-  const addPermission = async (path: string, readOnly: boolean) => {
+  const addPermission = async (path: string, readonly: boolean) => {
     if (!permissionsApp) return
     setPermissionBusy(true)
     setError(null)
@@ -746,10 +747,10 @@ export function App() {
       await invoke('set_app_permission', {
         id: permissionsApp.id,
         path,
-        readOnly,
+        readonly,
       })
       setAppMessage(
-        `已允许 ${permissionsApp.name} 访问 ${path}（${readOnly ? '只读' : '读写'}）`,
+        `已允许 ${permissionsApp.name} 访问 ${path}（${readonly ? '只读' : '读写'}）`,
       )
       await loadPermissions(permissionsApp.id)
     } catch (err) {
@@ -882,15 +883,15 @@ export function App() {
     <div className="settings">
       <header className="settings__header">
         <div>
-          <Typography.Title className="settings__title" heading={3}>
+          <Typography.Title className="settings__title" level="h3">
             Yimi 设置
           </Typography.Title>
-          <Typography.Text type="tertiary">
-            Semi Design · Yimi Desktop
+          <Typography.Text theme="secondary">
+            TDesign · Yimi Desktop
           </Typography.Text>
         </div>
         <Button
-          icon={<IconRefresh />}
+          icon={<RefreshIcon />}
           loading={loading || appsLoading}
           onClick={() => void refreshAll()}
         >
@@ -899,16 +900,17 @@ export function App() {
       </header>
 
       {error && (
-        <Banner
+        <Alert
           className="settings__banner"
-          type="danger"
-          description={error}
+          theme="error"
+          message={error}
+          closeBtn
           onClose={() => setError(null)}
         />
       )}
 
-      <Tabs className="settings__tabs" defaultActiveKey="about">
-        <TabPane tab="关于" itemKey="about">
+      <Tabs className="settings__tabs" defaultValue="about">
+        <Tabs.TabPanel label="关于" value="about">
           <Card className="settings__card" title="系统信息">
             {info ? (
               <div className="settings__rows">
@@ -922,32 +924,31 @@ export function App() {
                 <InfoRow label="当前输入法" value={info.input_method} />
               </div>
             ) : (
-              <Typography.Text type="tertiary">
+              <Typography.Text theme="secondary">
                 {loading ? '正在读取系统信息…' : '没有系统信息'}
               </Typography.Text>
             )}
           </Card>
-        </TabPane>
+        </Tabs.TabPanel>
 
-        <TabPane tab="输入法" itemKey="ime">
+        <Tabs.TabPanel label="输入法" value="ime">
           <Card className="settings__card" title="fcitx5">
-            <Space vertical className="settings__stack">
+            <Space direction="vertical" className="settings__stack">
               <div className="settings__ime-state">
-                <Typography.Text type="tertiary">当前输入法</Typography.Text>
+                <Typography.Text theme="secondary">当前输入法</Typography.Text>
                 <Tag
-                  color={info?.input_method === 'pinyin' ? 'blue' : 'grey'}
+                  theme={info?.input_method === 'pinyin' ? 'primary' : 'default'}
                   size="large"
                 >
                   {info?.input_method ?? '未知'}
                 </Tag>
               </div>
-              <Typography.Text type="tertiary">
+              <Typography.Text theme="secondary">
                 在 Yimi 会话里按 Ctrl+Space 也可以切换中英文。
               </Typography.Text>
               <Space>
                 <Button
-                  type="primary"
-                  theme="solid"
+                  theme="primary"
                   loading={imeBusy}
                   onClick={() => void setInputMethod('pinyin')}
                 >
@@ -968,20 +969,20 @@ export function App() {
               </Space>
             </Space>
           </Card>
-        </TabPane>
+        </Tabs.TabPanel>
 
-        <TabPane tab="应用" itemKey="apps">
+        <Tabs.TabPanel label="应用" value="apps">
           <div className="settings__apps">
             <Card className="settings__card" title="导入 AppImage">
-              <Space vertical className="settings__stack">
-                <Typography.Text type="tertiary">
+              <Space direction="vertical" className="settings__stack">
+                <Typography.Text theme="secondary">
                   AppImage 会先解包，再安装为 ~/Applications/*.iapp；不依赖 FUSE。
                   系统级安装需要管理员权限。
                 </Typography.Text>
                 <div className="settings__import-row">
                   <Input
                     value={appPath}
-                    readOnly
+                    readonly
                     placeholder="尚未选择 AppImage"
                   />
                   <Button loading={pickBusy} onClick={() => void chooseAppImage()}>
@@ -990,9 +991,9 @@ export function App() {
                 </div>
                 <div className="settings__switch-row">
                   <Switch
-                    checked={appSystem}
+                    value={appSystem}
                     disabled={appBusy}
-                    onChange={setAppSystem}
+                    onChange={(value) => setAppSystem(Boolean(value))}
                   />
                   <Typography.Text>
                     安装到 /Applications（系统级）
@@ -1000,16 +1001,15 @@ export function App() {
                 </div>
                 <div className="settings__switch-row">
                   <Switch
-                    checked={appReplace}
+                    value={appReplace}
                     disabled={appBusy}
-                    onChange={setAppReplace}
+                    onChange={(value) => setAppReplace(Boolean(value))}
                   />
                   <Typography.Text>替换同 ID 的已有 .iapp</Typography.Text>
                 </div>
                 <Space>
                   <Button
-                    type="primary"
-                    theme="solid"
+                    theme="primary"
                     loading={appBusy}
                     disabled={!appPath}
                     onClick={() => void installSelected()}
@@ -1029,11 +1029,12 @@ export function App() {
                   )}
                 </Space>
                 {appMessage && (
-                  <Banner
+                  <Alert
                     className="settings__banner"
-                    type="success"
-                    description={appMessage}
-                    onClose={() => setAppMessage(null)}
+                    theme="success"
+                    message={appMessage}
+                    closeBtn
+          onClose={() => setAppMessage(null)}
                   />
                 )}
               </Space>
@@ -1042,7 +1043,7 @@ export function App() {
             <Card
               className="settings__card"
               title={`已安装应用 (${apps.length})`}
-              headerExtraContent={
+              actions={
                 <Space>
                   <Button
                     size="small"
@@ -1064,7 +1065,7 @@ export function App() {
             >
               {updateStatus && (
                 <Typography.Text
-                  type="tertiary"
+                  theme="secondary"
                   className="settings__update-status"
                 >
                   最近检查：{formatCheckedAt(updateStatus.checked_at)}；
@@ -1073,11 +1074,11 @@ export function App() {
                 </Typography.Text>
               )}
               {appsLoading && apps.length === 0 ? (
-                <Typography.Text type="tertiary">
+                <Typography.Text theme="secondary">
                   正在扫描 Applications…
                 </Typography.Text>
               ) : apps.length === 0 ? (
-                <Typography.Text type="tertiary">
+                <Typography.Text theme="secondary">
                   还没有安装应用。选择 AppImage 导入后会出现在这里。
                 </Typography.Text>
               ) : (
@@ -1111,27 +1112,27 @@ export function App() {
             </Card>
           </div>
 
-          <Modal
-            title={
+          <Dialog
+            header={
               permissionsApp
                 ? `文件访问 — ${permissionsApp.name}`
                 : '文件访问'
             }
             visible={permissionsApp !== null}
-            onCancel={closePermissions}
+            onClose={closePermissions}
             footer={null}
             width={640}
           >
-            <Typography.Text type="tertiary">
+            <Typography.Text theme="secondary">
               默认只能访问沙箱私有 HOME。这里授权的宿主目录会直接 bind 到沙箱中的同一路径；只授予确实需要的目录。
             </Typography.Text>
             {permissionsLoading ? (
-              <Typography.Text type="tertiary">正在读取权限…</Typography.Text>
+              <Typography.Text theme="secondary">正在读取权限…</Typography.Text>
             ) : (
               <>
                 <div className="settings__grants">
                   {permissions.length === 0 ? (
-                    <Typography.Text type="tertiary">
+                    <Typography.Text theme="secondary">
                       还没有文件访问授权。
                     </Typography.Text>
                   ) : (
@@ -1139,7 +1140,7 @@ export function App() {
                       <div className="settings__grant" key={grant.path}>
                         <Typography.Text
                           className="settings__grant-path"
-                          ellipsis={{ showTooltip: true }}
+                         
                         >
                           {grant.path}
                         </Typography.Text>
@@ -1149,7 +1150,7 @@ export function App() {
                             value={grant.read_only ? 'ro' : 'rw'}
                             disabled={permissionBusy}
                             style={{ width: 92 }}
-                            optionList={[
+                            options={[
                               { value: 'ro', label: '只读' },
                               { value: 'rw', label: '读写' },
                             ]}
@@ -1162,8 +1163,8 @@ export function App() {
                           />
                           <Button
                             size="small"
-                            type="danger"
-                            theme="borderless"
+                            theme="danger"
+                            variant="text"
                             disabled={permissionBusy}
                             onClick={() => void removePermission(grant.path)}
                           >
@@ -1181,7 +1182,7 @@ export function App() {
                       <Button
                         key={path}
                         size="small"
-                        type="tertiary"
+                        variant="text"
                         disabled={permissionBusy}
                         onClick={() => void addPermission(path, true)}
                       >
@@ -1199,16 +1200,16 @@ export function App() {
                 </div>
               </>
             )}
-          </Modal>
-        </TabPane>
+          </Dialog>
+        </Tabs.TabPanel>
 
 
-        <TabPane tab="安全" itemKey="security">
+        <Tabs.TabPanel label="安全" value="security">
           <div className="settings__apps">
             <Card
               className="settings__card"
               title="更新签名密钥"
-              headerExtraContent={
+              actions={
                 <Button
                   size="small"
                   loading={keysLoading}
@@ -1218,15 +1219,15 @@ export function App() {
                 </Button>
               }
             >
-              <Space vertical className="settings__stack">
-                <Typography.Text type="tertiary">
+              <Space direction="vertical" className="settings__stack">
+                <Typography.Text theme="secondary">
                   更新清单只有用这里信任的 Ed25519 公钥签名后才能下载安装。
                   公钥导入后立即生效，删除即吊销；系统级公钥需要管理员权限。
                 </Typography.Text>
                 <div className="settings__import-row">
                   <Input
                     value={keyPath}
-                    readOnly
+                    readonly
                     placeholder="尚未选择 Ed25519 公钥（PEM）"
                   />
                   <Button
@@ -1247,9 +1248,9 @@ export function App() {
                 </div>
                 <div className="settings__switch-row">
                   <Switch
-                    checked={keySystem}
+                    value={keySystem}
                     disabled={keyBusy}
-                    onChange={setKeySystem}
+                    onChange={(value) => setKeySystem(Boolean(value))}
                   />
                   <Typography.Text>
                     安装到 /etc/yimi/trusted-keys（系统级）
@@ -1257,8 +1258,7 @@ export function App() {
                 </div>
                 <Space>
                   <Button
-                    type="primary"
-                    theme="solid"
+                    theme="primary"
                     loading={keyBusy}
                     disabled={!keyPath || !keyId.trim()}
                     onClick={() => void trustSelectedKey()}
@@ -1278,20 +1278,21 @@ export function App() {
                   )}
                 </Space>
                 {keyMessage && (
-                  <Banner
+                  <Alert
                     className="settings__banner"
-                    type="success"
-                    description={keyMessage}
-                    onClose={() => setKeyMessage(null)}
+                    theme="success"
+                    message={keyMessage}
+                    closeBtn
+          onClose={() => setKeyMessage(null)}
                   />
                 )}
                 <div className="settings__keys">
                   {keysLoading && keys.length === 0 ? (
-                    <Typography.Text type="tertiary">
+                    <Typography.Text theme="secondary">
                       正在读取信任公钥…
                     </Typography.Text>
                   ) : keys.length === 0 ? (
-                    <Typography.Text type="tertiary">
+                    <Typography.Text theme="secondary">
                       还没有信任任何更新公钥。未签名的更新会被拒绝。
                     </Typography.Text>
                   ) : (
@@ -1306,19 +1307,19 @@ export function App() {
                               {key.key_id}
                             </Typography.Text>
                             <Tag
-                              color={key.system ? 'grey' : 'blue'}
+                              theme={key.system ? 'default' : 'primary'}
                               size="small"
                             >
                               {key.system ? '系统' : '用户'}
                             </Tag>
                             {key.revoked && (
-                              <Tag color="red" size="small">
+                              <Tag theme="danger" variant="light" size="small">
                                 已吊销
                               </Tag>
                             )}
                           </div>
                           <Typography.Text
-                            type="tertiary"
+                            theme="secondary"
                             className="settings__key-path"
                           >
                             {key.path}
@@ -1328,7 +1329,7 @@ export function App() {
                           {key.revoked ? (
                             <Button
                               size="small"
-                              type="primary"
+                              theme="primary"
                               loading={keyBusy}
                               onClick={() => void setKeyRevoked(key, false)}
                             >
@@ -1345,7 +1346,7 @@ export function App() {
                             >
                               <Button
                                 size="small"
-                                type="warning"
+                                theme="warning"
                                 loading={keyBusy}
                               >
                                 吊销
@@ -1362,7 +1363,7 @@ export function App() {
                           >
                             <Button
                               size="small"
-                              type="danger"
+                              theme="danger"
                               loading={keyBusy}
                             >
                               删除
@@ -1376,14 +1377,14 @@ export function App() {
               </Space>
             </Card>
           </div>
-        </TabPane>
+        </Tabs.TabPanel>
 
-        <TabPane tab="会话" itemKey="session">
+        <Tabs.TabPanel label="会话" value="session">
           <Card className="settings__card" title="当前会话">
-            <Space vertical className="settings__stack">
+            <Space direction="vertical" className="settings__stack">
               <InfoRow label="会话类型" value={info?.session ?? '未知'} />
               <InfoRow label="合成器" value={info?.compositor ?? '未知'} />
-              <Typography.Text type="tertiary">
+              <Typography.Text theme="secondary">
                 注销后会回到 SDDM 或启动 Yimi 的 TTY。Plasma 仍然保留在
                 SDDM 会话列表中。
               </Typography.Text>
@@ -1391,8 +1392,7 @@ export function App() {
                 <Space>
                   <Button onClick={() => setConfirmLogout(false)}>取消</Button>
                   <Button
-                    type="danger"
-                    theme="solid"
+                    theme="danger"
                     loading={logoutBusy}
                     onClick={() => void doLogout()}
                   >
@@ -1401,7 +1401,7 @@ export function App() {
                 </Space>
               ) : (
                 <Button
-                  type="danger"
+                  theme="danger"
                   onClick={() => setConfirmLogout(true)}
                 >
                   注销当前会话
@@ -1409,29 +1409,29 @@ export function App() {
               )}
             </Space>
           </Card>
-        </TabPane>
+        </Tabs.TabPanel>
 
-        <TabPane tab="外观" itemKey="appearance">
+        <Tabs.TabPanel label="外观" value="appearance">
           <Card className="settings__card" title="外观">
-            <Space vertical className="settings__stack">
+            <Space direction="vertical" className="settings__stack">
               <div className="settings__ime-state">
-                <Typography.Text type="tertiary">设计系统</Typography.Text>
-                <Tag color="blue" size="large">
-                  Semi Design
+                <Typography.Text theme="secondary">设计系统</Typography.Text>
+                <Tag theme="primary" variant="light" size="large">
+                  TDesign
                 </Tag>
               </div>
               <div className="settings__ime-state">
-                <Typography.Text type="tertiary">主题</Typography.Text>
-                <Tag color="grey" size="large">
+                <Typography.Text theme="secondary">主题</Typography.Text>
+                <Tag theme="default" variant="light" size="large">
                   暗色
                 </Tag>
               </div>
-              <Typography.Text type="tertiary">
+              <Typography.Text theme="secondary">
                 主题切换、壁纸与强调色会在后续版本加入；这里暂不做假开关。
               </Typography.Text>
             </Space>
           </Card>
-        </TabPane>
+        </Tabs.TabPanel>
       </Tabs>
     </div>
   )

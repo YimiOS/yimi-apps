@@ -12,7 +12,7 @@ body,
 }
 
 body {
-  color: var(--semi-color-text-0);
+  color: var(--td-text-color-primary);
   font-family:
     'Noto Sans CJK SC',
     'Noto Sans',
@@ -40,9 +40,9 @@ body {
   padding-bottom: 28px;
 }
 
-.launchpad__title.semi-typography {
+.launchpad__title {
   margin: 0 0 2px;
-  color: var(--semi-color-text-0);
+  color: var(--td-text-color-primary);
 }
 
 .launchpad__search {
@@ -79,13 +79,13 @@ body {
   min-width: 0;
   padding: 8px 4px;
   border: 0;
-  border-radius: var(--semi-border-radius-large);
-  color: var(--semi-color-text-0);
+  border-radius: var(--td-radius-large);
+  color: var(--td-text-color-primary);
   background: transparent;
   cursor: pointer;
   transition:
-    background var(--semi-transition_duration-fast) ease,
-    transform var(--semi-transition_duration-fast) ease;
+    background 0.15s ease,
+    transform 0.15s ease;
 }
 
 .launchpad__app:hover {
@@ -109,12 +109,12 @@ body {
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
 }
 
-.launchpad__fallback.semi-avatar {
+.launchpad__fallback {
   width: 56px;
   height: 56px;
-  border-radius: var(--semi-border-radius-large);
-  background: var(--semi-color-primary-light-default);
-  color: var(--semi-color-primary);
+  border-radius: var(--td-radius-large);
+  background: var(--td-brand-color-light);
+  color: var(--td-brand-color);
   font-size: 24px;
   font-weight: 600;
 }
@@ -127,13 +127,13 @@ body {
   height: 7px;
   border: 2px solid rgba(15, 16, 20, 0.9);
   border-radius: 50%;
-  background: var(--semi-color-success);
+  background: var(--td-success-color);
 }
 
 .launchpad__name {
   max-width: 120px;
   overflow: hidden;
-  color: var(--semi-color-text-1);
+  color: var(--td-text-color-secondary);
   font-size: 12px;
   text-align: center;
   text-overflow: ellipsis;
@@ -141,7 +141,7 @@ body {
 }
 
 .launchpad__terminal {
-  color: var(--semi-color-text-3);
+  color: var(--td-text-color-disabled);
   font-size: 10px;
 }
 
@@ -165,15 +165,15 @@ body {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--semi-color-text-3);
+  background: var(--td-text-color-disabled);
   cursor: pointer;
   transition:
-    background var(--semi-transition_duration-fast) ease,
-    transform var(--semi-transition_duration-fast) ease;
+    background 0.15s ease,
+    transform 0.15s ease;
 }
 
 .launchpad__page-dot--active {
-  background: var(--semi-color-primary);
+  background: var(--td-brand-color);
   transform: scale(1.4);
 }
 
@@ -188,9 +188,9 @@ body {
   height: 64px;
   box-sizing: border-box;
   padding: 5px;
-  border: 1px solid var(--semi-color-border);
-  border-radius: var(--semi-border-radius-large);
-  background: var(--semi-color-fill-0);
+  border: 1px solid var(--td-border-level-1-color);
+  border-radius: var(--td-radius-large);
+  background: var(--td-bg-color-container-hover);
 }
 
 .launchpad__folder-mini {
@@ -199,7 +199,7 @@ body {
   justify-content: center;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--semi-color-fill-1);
+  background: var(--td-bg-color-component);
 }
 
 .launchpad__folder-mini img {
@@ -210,14 +210,14 @@ body {
 }
 
 .launchpad__folder-initial {
-  color: var(--semi-color-text-2);
+  color: var(--td-text-color-placeholder);
   font-size: 9px;
   font-weight: 600;
 }
 
 .launchpad__folder-more {
   grid-column: span 3;
-  color: var(--semi-color-text-2);
+  color: var(--td-text-color-placeholder);
   font-size: 9px;
   text-align: center;
 }
@@ -241,10 +241,10 @@ body {
   max-height: min(660px, 100%);
   box-sizing: border-box;
   padding: 20px 24px;
-  border: 1px solid var(--semi-color-border);
-  border-radius: var(--semi-border-radius-extra-large);
-  background: var(--semi-color-bg-0);
-  box-shadow: var(--semi-shadow-elevated);
+  border: 1px solid var(--td-border-level-1-color);
+  border-radius: var(--td-radius-extra);
+  background: var(--td-bg-color-page);
+  box-shadow: var(--td-shadow-2);
 }
 
 .launchpad__folder-header {
@@ -253,10 +253,10 @@ body {
   align-items: center;
   gap: 12px;
   padding-bottom: 16px;
-  border-bottom: 1px solid var(--semi-color-border);
+  border-bottom: 1px solid var(--td-border-level-1-color);
 }
 
-.launchpad__folder-name.semi-input-wrapper {
+.launchpad__folder-name, .launchpad__folder-name .t-input__wrap {
   width: min(280px, 100%);
 }
 
@@ -270,16 +270,16 @@ body {
 .launchpad__folder-drop {
   margin-top: 8px;
   padding: 12px;
-  border: 1px dashed var(--semi-color-border);
-  border-radius: var(--semi-border-radius-medium);
-  color: var(--semi-color-text-3);
+  border: 1px dashed var(--td-border-level-1-color);
+  border-radius: var(--td-radius-medium);
+  color: var(--td-text-color-disabled);
   font-size: 11px;
   text-align: center;
 }
 
 .launchpad__kind {
   margin-top: -3px;
-  color: var(--semi-color-primary);
+  color: var(--td-brand-color);
   font-size: 9px;
   font-weight: 600;
 }
