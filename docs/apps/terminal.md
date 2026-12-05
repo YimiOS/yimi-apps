@@ -10,6 +10,8 @@
 
 > 当前状态（2026-11-14）：`apps/native/yimi-terminal` 已落地。已系统安装为 `/Applications/Terminal.mapp`（`org.yimi.Terminal`；Launchpad 已列出“终端”，`Info.toml` 被 `desktop-index` 解析）。真实 niri 会话验证：app_id `terminal`、VTE PTY（`sh -c 'stty size'` 输出 24x80）、普通 `$SHELL`、`-e` 命令、`--working-directory`/`--title`、子进程退出后窗口关闭且无遗留进程；AT-SPI 点击「新建标签」后确实出现两个标签页。配置文件 `~/.config/yimi/terminal/config.toml` 自动生成。默认启动目录是 `$HOME`（`--working-directory` 可覆盖；新标签优先继承当前目录，取不到时回 `$HOME`）。尚未验收：中文输入、复制/粘贴实际动作、查找条。**默认终端已切换**：niri `Mod+T`、Dock「终端」、原生 Search 的终端命令与 `x-terminal-emulator` 都指向 `/Applications/Terminal.mapp/bin/terminal`；Alacritty 已移除。
 
+> **2026-12-05（批次 1）**：补上查找条（`Ctrl+Shift+F`，窗口级，作用于当前标签）、`colors.cursor`、按 `window.columns/rows` 估算初始窗口尺寸、`behavior.copy_on_select`、关闭运行中标签的确认、`--help` 与参数单测（7 个测试）。查找条/关标签确认的键盘操作仍需人工验收（沙箱里的合成按键无法带 Shift）。
+
 ## 1. 结论
 
 用 **GTK4 + VTE4** 做一个真正的终端模拟器：PTY、标签、滚动缓冲、复制粘贴、搜索、字体缩放、配置文件和 fcitx5 输入法。**不自己写渲染器**，也不把 WebView 终端作为过渡。它是 Wave 1 的第一个应用，同时用来验证 `yimi-appkit`、GTK4 输入法和打包流程。
@@ -194,7 +196,7 @@ copy_on_select = false
 - [x] 标签页（新建/关闭/切换/标题；AT-SPI 实测新建）。
 - [x] 配置文件（字体、颜色、滚动、shell；自动生成默认 TOML）。
 - [x] 复制/粘贴、字号缩放、清屏（动作已接入，实际剪贴板/快捷键待人工验收）。
-- [ ] 查找条（P1）。
+- [x] 查找条（`Ctrl+Shift+F`；窗口级，Ctrl+Shift+F 打开、Enter/Shift+Enter 跳转、Esc 关闭；快捷键待人工验收）。
 - [x] 退出码/子进程回收（`-e sh -c 'sleep 1'` 后窗口关闭、无僵尸）。
 - **验收**：连续用一天替代 Alacritty；10 个标签不崩；`ssh` 可用。
 
@@ -260,7 +262,9 @@ copy_on_select = false
 ## 11. 已知问题（2026-11-14）
 
 - VTE 0.78 起 `window_title()` / `current_directory_uri()` 被标记 deprecated，但仍可用；代码用 `#[allow(deprecated)]` 包住。后续用 OSC 7/133 自己解析，不依赖这两个 API。
-- `behavior.copy_on_select` 只写进了配置，尚未实现（VTE 没有对应属性，需要 `selection-changed` 信号）。
-- 查找条、分屏、URL 打开、右键菜单、配置热重载、标签恢复都还没做。
+- `behavior.copy_on_select` 已用 `selection-changed` 实现（选中即复制，默认关闭）。
+- 分屏、URL 打开、右键菜单、配置热重载、标签恢复都还没做。
+- 查找条是窗口级而不是每个标签一份；切换标签时会沿用当前查找词。
+- 关闭运行中标签的确认弹窗已接入 `AdwTabView::close-page`，快捷键 `Ctrl+Shift+W` 的确认流程待人工验收。
 - 中文输入尚未实际验收；终端没有设置 `GTK_IM_MODULE`，走 GTK4 text-input-v3。
 - [x] 默认终端切换：niri `Mod+T`、Dock「终端」、原生 Search 的终端命令与 `x-terminal-emulator` 已指向 `/Applications/Terminal.mapp/bin/terminal`；Alacritty 已移除。

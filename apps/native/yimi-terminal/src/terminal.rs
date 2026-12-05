@@ -3,7 +3,7 @@
 //! 每个标签一个 `vte4::Terminal`，PTY、选中、IME、超链接都由 VTE 管理。
 //! 窗口只做外壳：标签栏、快捷键、配置应用与退出处理。
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -11,11 +11,18 @@ use vte4::prelude::*;
 use yimi_appkit::adw;
 use yimi_appkit::adw::gio;
 use yimi_appkit::adw::gtk;
+use yimi_appkit::adw::prelude::*;
 use yimi_appkit::{ui, YimiApp, YimiWindow};
 
 use crate::config::TerminalConfig;
 
 type OpenTab = Rc<dyn Fn(Option<PathBuf>, Option<Vec<String>>, Option<String>)>;
+
+/// 标签页的运行时状态：关闭标签前要知道里面的子进程是否还在。
+struct TabRuntime {
+    page: adw::TabPage,
+    running: Rc<Cell<bool>>,
+}
 
 /// 命令行传入的启动参数。
 #[derive(Debug, Default, Clone)]
@@ -24,6 +31,8 @@ pub struct LaunchOptions {
     pub title: Option<String>,
     /// `-e CMD...`；为空时启动 shell。
     pub command: Vec<String>,
+    /// `--help`：打印终端自有参数后直接退出。
+    pub help: bool,
 }
 
 /// 建窗口、标签栏、快捷键，并打开第一个标签。
@@ -44,6 +53,15 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     tab_bar.set_autohide(true);
     window.add_top_bar(&tab_bar);
 
+    // 查找条：窗口级，作用于当前选中的标签。VTE 的搜索状态本来就是每个
+    // terminal 各自持有的，切换标签时把正则重新设到新标签上即可。
+    let search_entry = gtk::SearchEntry::new();
+    search_entry.set_placeholder_text(Some("在当前标签中查找"));
+    search_entry.set_width_chars(24);
+    let search_bar = gtk::SearchBar::builder().child(&search_entry).build();
+    search_bar.set_key_capture_widget(Some(window.window()));
+    window.add_top_bar(&search_bar);
+
     let new_button = gtk::Button::builder()
         .icon_name("list-add-symbolic")
         .tooltip_text("新建标签 (Ctrl+Shift+T)")
@@ -56,6 +74,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     menu.append(Some("复制"), Some("win.copy"));
     menu.append(Some("粘贴"), Some("win.paste"));
     menu.append(Some("清屏"), Some("win.clear"));
+    menu.append(Some("查找"), Some("win.find"));
     menu.append(Some("放大字号"), Some("win.zoom-in"));
     menu.append(Some("缩小字号"), Some("win.zoom-out"));
     menu.append(Some("重置字号"), Some("win.zoom-reset"));
@@ -68,10 +87,15 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
         .build();
     window.header().pack_end(&menu_button);
 
+    // 每个标签的子进程是否还在运行，关闭标签时用来确认。
+    let runtime: Rc<RefCell<Vec<TabRuntime>>> = Rc::new(RefCell::new(Vec::new()));
+
     // 最后一个标签关闭时窗口关闭；只有 page_detached 才知道“已经空了”。
     {
         let window_weak = window.window().downgrade();
-        tabs.connect_page_detached(move |tabs, _, _| {
+        let runtime = runtime.clone();
+        tabs.connect_page_detached(move |tabs, page, _| {
+            runtime.borrow_mut().retain(|entry| entry.page != *page);
             if tabs.n_pages() == 0 {
                 if let Some(window) = window_weak.upgrade() {
                     window.close();
@@ -80,9 +104,119 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
         });
     }
 
+    // 关闭仍在运行命令的标签时先确认，避免误杀 ssh/vim。
+    {
+        let window = window.window().clone();
+        let tabs_weak = tabs.downgrade();
+        let runtime = runtime.clone();
+        tabs.connect_close_page(move |_, page| {
+            let running = runtime
+                .borrow()
+                .iter()
+                .find(|entry| entry.page == *page)
+                .map(|entry| entry.running.get())
+                .unwrap_or(false);
+            if !running {
+                return gtk::glib::Propagation::Proceed;
+            }
+            let dialog = adw::AlertDialog::builder()
+                .heading("标签仍在运行")
+                .body("关闭标签会结束其中的进程。确定关闭？")
+                .build();
+            dialog.add_response("cancel", "取消");
+            dialog.add_response("close", "关闭");
+            dialog.set_default_response(Some("cancel"));
+            dialog.set_close_response("cancel");
+            let page = page.clone();
+            let tabs_weak = tabs_weak.clone();
+            dialog.connect_response(None, move |_, response| {
+                if let Some(tabs) = tabs_weak.upgrade() {
+                    tabs.close_page_finish(&page, response == "close");
+                }
+            });
+            dialog.present(Some(&window));
+            gtk::glib::Propagation::Stop
+        });
+    }
+
+    // 查找条与选中标签联动。
+    {
+        let tabs = tabs.clone();
+        let search_bar = search_bar.clone();
+        search_entry.connect_search_changed(move |entry| {
+            if !search_bar.is_search_mode() {
+                return;
+            }
+            if let Some(terminal) = selected_terminal(&tabs) {
+                apply_search(&terminal, entry.text().as_str());
+            }
+        });
+    }
+
+    {
+        let tabs = tabs.clone();
+        search_entry.connect_next_match(move |_| {
+            if let Some(terminal) = selected_terminal(&tabs) {
+                terminal.search_find_next();
+            }
+        });
+    }
+
+    {
+        let tabs = tabs.clone();
+        search_entry.connect_previous_match(move |_| {
+            if let Some(terminal) = selected_terminal(&tabs) {
+                terminal.search_find_previous();
+            }
+        });
+    }
+
+    {
+        let tabs = tabs.clone();
+        let search_bar = search_bar.clone();
+        search_bar.connect_search_mode_enabled_notify(move |bar| {
+            if bar.is_search_mode() {
+                return;
+            }
+            if let Some(terminal) = selected_terminal(&tabs) {
+                terminal.search_set_regex(None, 0);
+            }
+        });
+    }
+
+    {
+        let tabs = tabs.clone();
+        let search_bar = search_bar.clone();
+        let search_entry = search_entry.clone();
+        tabs.connect_selected_page_notify(move |tabs| {
+            if !search_bar.is_search_mode() {
+                return;
+            }
+            let text = search_entry.text();
+            if let Some(terminal) = selected_terminal(tabs) {
+                apply_search(&terminal, text.as_str());
+            }
+        });
+    }
+
+    {
+        let search_bar = search_bar.clone();
+        let search_entry = search_entry.clone();
+        ui::add_window_action(
+            window.window(),
+            "find",
+            Some("<primary><shift>f"),
+            move || {
+                search_bar.set_search_mode(true);
+                search_entry.grab_focus();
+            },
+        );
+    }
+
     let config_for_open = config.clone();
     let tabs_for_open = tabs.clone();
     let scale_for_open = font_scale.clone();
+    let runtime_for_open = runtime.clone();
     let open_tab: OpenTab = Rc::new(move |cwd, command, title| {
         open_tab(
             &tabs_for_open,
@@ -91,6 +225,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
             cwd.as_deref(),
             command,
             title,
+            &runtime_for_open,
         );
     });
 
@@ -256,15 +391,24 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     }
 
     window.set_content(&tabs);
-    open_tab(
-        options.working_directory.clone(),
+    self::open_tab(
+        &tabs,
+        &config,
+        font_scale.get(),
+        options.working_directory.as_deref(),
         if options.command.is_empty() {
             None
         } else {
             Some(options.command.clone())
         },
         None,
+        &runtime,
     );
+    if let Some(terminal) = selected_terminal(&tabs) {
+        if let Some((width, height)) = initial_size(&terminal, &config) {
+            window.set_default_size(width, height);
+        }
+    }
     window.present();
     window
 }
@@ -277,6 +421,7 @@ fn open_tab(
     cwd: Option<&Path>,
     command: Option<Vec<String>>,
     title: Option<String>,
+    runtime: &Rc<RefCell<Vec<TabRuntime>>>,
 ) {
     let terminal = vte4::Terminal::new();
     apply_config(&terminal, config, font_scale);
@@ -290,6 +435,18 @@ fn open_tab(
 
     let page = tabs.append(&terminal);
     page.set_title(title.as_deref().unwrap_or("终端"));
+    let running = Rc::new(Cell::new(true));
+    runtime.borrow_mut().push(TabRuntime {
+        page: page.clone(),
+        running: running.clone(),
+    });
+    if config.behavior.copy_on_select {
+        terminal.connect_selection_changed(|terminal| {
+            if terminal.has_selection() {
+                terminal.copy_clipboard_format(vte4::Format::Text);
+            }
+        });
+    }
     page.set_tooltip("终端");
     page.set_icon(Some(&gio::ThemedIcon::new("utilities-terminal")));
     tabs.set_selected_page(&page);
@@ -302,6 +459,7 @@ fn open_tab(
         let tabs = tabs.downgrade();
         let keep_open = config.behavior.keep_open_on_exit;
         terminal.connect_child_exited(move |terminal, status| {
+            running.set(false);
             tracing::info!(status, "终端子进程退出");
             if keep_open {
                 terminal.set_input_enabled(false);
@@ -376,6 +534,46 @@ fn selected_terminal(tabs: &adw::TabView) -> Option<vte4::Terminal> {
         .and_then(|page| page.child().downcast::<vte4::Terminal>().ok())
 }
 
+/// 把查找文本设成 VTE 的搜索正则；空文本清空搜索。
+fn apply_search(terminal: &vte4::Terminal, pattern: &str) {
+    if pattern.is_empty() {
+        terminal.search_set_regex(None, 0);
+        return;
+    }
+    // VTE 的搜索正则走 PCRE2，0x8 是 PCRE2_CASELESS。
+    match vte4::Regex::for_search(pattern, 0x0000_0008) {
+        Ok(regex) => {
+            terminal.search_set_regex(Some(&regex), 0);
+            terminal.search_find_next();
+        }
+        Err(_) => terminal.search_set_regex(None, 0),
+    }
+}
+
+/// 按配置的列/行数估算初始窗口尺寸；字体度量还没就绪时回退默认值。
+fn initial_size(terminal: &vte4::Terminal, config: &TerminalConfig) -> Option<(i32, i32)> {
+    let columns = config.window.columns.clamp(20, 300) as i32;
+    let rows = config.window.rows.clamp(5, 200) as i32;
+    let (char_width, char_height) = if terminal.char_width() > 0 && terminal.char_height() > 0 {
+        (terminal.char_width() as i32, terminal.char_height() as i32)
+    } else {
+        // 窗口还没 realize 时 VTE 可能给不出cell 尺寸，退回到 Pango 字体度量。
+        let metrics = terminal
+            .pango_context()
+            .metrics(terminal.font().as_ref(), None);
+        let scale = gtk::pango::SCALE;
+        (
+            (metrics.approximate_char_width() / scale).max(1),
+            ((metrics.ascent() + metrics.descent()) / scale).max(1),
+        )
+    };
+    let padding = config.window.padding as i32;
+    // 标题栏 + 标签栏大约 84px；只能估算，窗口本身仍可自由缩放。
+    let width = columns * char_width + padding * 2;
+    let height = rows * char_height + padding * 2 + 84;
+    Some((width.max(480), height.max(320)))
+}
+
 #[allow(deprecated)]
 fn wire_title(terminal: &vte4::Terminal, page: &adw::TabPage) {
     let page = page.downgrade();
@@ -423,6 +621,10 @@ fn apply_config(terminal: &vte4::Terminal, config: &TerminalConfig, font_scale: 
     } else {
         vte4::CursorBlinkMode::Off
     });
+
+    if let Some(cursor) = parse_color(&config.colors.cursor) {
+        terminal.set_color_cursor(Some(&cursor));
+    }
 
     let foreground = parse_color(&config.colors.foreground);
     let background = parse_color(&config.colors.background);
