@@ -10,6 +10,8 @@
 
 > 当前状态（2026-11-14）：`apps/native/yimi-terminal` 已落地。已系统安装为 `/Applications/Terminal.mapp`（`org.yimi.Terminal`；Launchpad 已列出“终端”，`Info.toml` 被 `desktop-index` 解析）。真实 niri 会话验证：app_id `terminal`、VTE PTY（`sh -c 'stty size'` 输出 24x80）、普通 `$SHELL`、`-e` 命令、`--working-directory`/`--title`、子进程退出后窗口关闭且无遗留进程；AT-SPI 点击「新建标签」后确实出现两个标签页。配置文件 `~/.config/yimi/terminal/config.toml` 自动生成。默认启动目录是 `$HOME`（`--working-directory` 可覆盖；新标签优先继承当前目录，取不到时回 `$HOME`）。尚未验收：中文输入、复制/粘贴实际动作、查找条。**默认终端已切换**：niri `Mod+T`、Dock「终端」、原生 Search 的终端命令与 `x-terminal-emulator` 都指向 `/Applications/Terminal.mapp/bin/terminal`；Alacritty 已移除。
 
+> **2026-12-05（批次 2）**：URL 识别 + `Ctrl+Click`、右键菜单（复制/粘贴/全选/打开链接/清屏）、窗口标题跟随标签（OSC 0/2 已验证）、新标签 cwd 兜底读 `/proc/<pid>/cwd`，并附可选 `shell/yimi-shell-integration.sh`（OSC 7）。OSC 133 仍无公开 API。
+>
 > **2026-12-05（批次 1）**：补上查找条（`Ctrl+Shift+F`，窗口级，作用于当前标签）、`colors.cursor`、按 `window.columns/rows` 估算初始窗口尺寸、`behavior.copy_on_select`、关闭运行中标签的确认、`--help` 与参数单测（7 个测试）。查找条/关标签确认的键盘操作仍需人工验收（沙箱里的合成按键无法带 Shift）。
 
 ## 1. 结论
@@ -133,7 +135,7 @@ copy_on_select = false
 - **OSC 133**：命令开始/结束标记 → 退出码、通知、命令跳转（P1）。
 - **OSC 0/2**：窗口/标签标题。
 - **OSC 52**：剪贴板读写，默认允许写、读取需确认（P1）。
-- 不修改用户 shell 配置；需要 shell 集成时提供 `yimi-shell-integration.sh`，由用户显式 source。
+- 不修改用户 shell 配置；需要 shell 集成时提供 `yimi-shell-integration.sh`，由用户显式 source。仓库里的脚本是 `apps/native/yimi-terminal/shell/yimi-shell-integration.sh`，只发 OSC 7（当前目录），bash/zsh 都支持；没有它时新标签靠 `/proc/<pid>/cwd` 兜底。
 
 ### 4.5 输入法
 
@@ -203,7 +205,8 @@ copy_on_select = false
 ### M2：补齐（3–5 天）
 
 - [ ] 分屏。
-- [ ] OSC 7/133、URL 打开、右键菜单。
+- [x] OSC 7（可选 shell 集成脚本 + `/proc/<pid>/cwd` 兜底）、URL 打开（`Ctrl+Click`）、右键菜单。
+- [ ] OSC 133（VTE 0.80 没有公开 API，暂缓）。
 - [ ] 配置热重载、标签恢复。
 - **验收**：cwd 跟随、命令结束通知、链接可打开。
 
@@ -263,7 +266,8 @@ copy_on_select = false
 
 - VTE 0.78 起 `window_title()` / `current_directory_uri()` 被标记 deprecated，但仍可用；代码用 `#[allow(deprecated)]` 包住。后续用 OSC 7/133 自己解析，不依赖这两个 API。
 - `behavior.copy_on_select` 已用 `selection-changed` 实现（选中即复制，默认关闭）。
-- 分屏、URL 打开、右键菜单、配置热重载、标签恢复都还没做。
+- 分屏、配置热重载、标签恢复都还没做。
+- URL 识别用 PCRE2 正则 + `check_match_at`，OSC 8 超链接用 `check_hyperlink_at`；右键菜单是终端级 `ctx.*` 动作组。
 - 查找条是窗口级而不是每个标签一份；切换标签时会沿用当前查找词。
 - 关闭运行中标签的确认弹窗已接入 `AdwTabView::close-page`，快捷键 `Ctrl+Shift+W` 的确认流程待人工验收。
 - 中文输入尚未实际验收；终端没有设置 `GTK_IM_MODULE`，走 GTK4 text-input-v3。

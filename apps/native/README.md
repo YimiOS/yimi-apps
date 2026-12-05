@@ -5,7 +5,7 @@ Shell 不依赖应用，应用通过 `crates/*` 与 `shell/shell-core` 使用共
 
 ```
 appkit/          yimi-appkit：窗口/主题/配置/日志/通用 UI + yimi-appkit-demo
-yimi-terminal/   GTK4 + VTE4 终端（M0 基本完成，M1 部分）
+yimi-terminal/   GTK4 + VTE4 终端（M1 完成，M2 部分）
 yimi-files/      GTK4 + GIO 文件管理器（M0 浏览）
 yimi-screenshot/ GTK4 截图（M0 屏幕捕获）
 yimi-archive/    GTK4 归档管理器（M0 打开/列表/解压）

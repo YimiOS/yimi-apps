@@ -22,6 +22,7 @@ type OpenTab = Rc<dyn Fn(Option<PathBuf>, Option<Vec<String>>, Option<String>)>;
 struct TabRuntime {
     page: adw::TabPage,
     running: Rc<Cell<bool>>,
+    pid: Rc<Cell<Option<gtk::glib::Pid>>>,
 }
 
 /// 命令行传入的启动参数。
@@ -73,6 +74,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     menu.append(Some("关闭标签"), Some("win.close-tab"));
     menu.append(Some("复制"), Some("win.copy"));
     menu.append(Some("粘贴"), Some("win.paste"));
+    menu.append(Some("全选"), Some("win.select-all"));
     menu.append(Some("清屏"), Some("win.clear"));
     menu.append(Some("查找"), Some("win.find"));
     menu.append(Some("放大字号"), Some("win.zoom-in"));
@@ -217,7 +219,11 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     let tabs_for_open = tabs.clone();
     let scale_for_open = font_scale.clone();
     let runtime_for_open = runtime.clone();
+    let window_for_open = window.window().downgrade();
     let open_tab: OpenTab = Rc::new(move |cwd, command, title| {
+        let Some(window) = window_for_open.upgrade() else {
+            return;
+        };
         open_tab(
             &tabs_for_open,
             &config_for_open,
@@ -226,26 +232,29 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
             command,
             title,
             &runtime_for_open,
+            &window,
         );
     });
 
     {
         let open_tab = open_tab.clone();
         let tabs = tabs.clone();
+        let runtime = runtime.clone();
         let new_button = new_button.clone();
         new_button.connect_clicked(move |_| {
-            open_tab(current_directory(&tabs), None, None);
+            open_tab(current_directory(&tabs, &runtime), None, None);
         });
     }
 
     {
         let open_tab = open_tab.clone();
         let tabs = tabs.clone();
+        let runtime = runtime.clone();
         ui::add_window_action(
             window.window(),
             "new-tab",
             Some("<primary><shift>t"),
-            move || open_tab(current_directory(&tabs), None, None),
+            move || open_tab(current_directory(&tabs, &runtime), None, None),
         );
     }
 
@@ -310,6 +319,20 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
             move || {
                 if let Some(terminal) = selected_terminal(&tabs) {
                     terminal.paste_clipboard();
+                }
+            },
+        );
+    }
+
+    {
+        let tabs = tabs.clone();
+        ui::add_window_action(
+            window.window(),
+            "select-all",
+            Some("<primary><shift>a"),
+            move || {
+                if let Some(terminal) = selected_terminal(&tabs) {
+                    terminal.select_all();
                 }
             },
         );
@@ -403,6 +426,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
         },
         None,
         &runtime,
+        window.window(),
     );
     if let Some(terminal) = selected_terminal(&tabs) {
         if let Some((width, height)) = initial_size(&terminal, &config) {
@@ -422,9 +446,14 @@ fn open_tab(
     command: Option<Vec<String>>,
     title: Option<String>,
     runtime: &Rc<RefCell<Vec<TabRuntime>>>,
+    window: &adw::ApplicationWindow,
 ) {
     let terminal = vte4::Terminal::new();
     apply_config(&terminal, config, font_scale);
+    if let Ok(regex) = vte4::Regex::for_match(URL_PATTERN, 0) {
+        let tag = terminal.match_add_regex(&regex, 0);
+        terminal.match_set_cursor_name(tag, "pointer");
+    }
     terminal.set_hexpand(true);
     terminal.set_vexpand(true);
     let padding = config.window.padding as i32;
@@ -436,9 +465,11 @@ fn open_tab(
     let page = tabs.append(&terminal);
     page.set_title(title.as_deref().unwrap_or("终端"));
     let running = Rc::new(Cell::new(true));
+    let pid = Rc::new(Cell::new(None));
     runtime.borrow_mut().push(TabRuntime {
         page: page.clone(),
         running: running.clone(),
+        pid: pid.clone(),
     });
     if config.behavior.copy_on_select {
         terminal.connect_selection_changed(|terminal| {
@@ -453,6 +484,26 @@ fn open_tab(
     terminal.grab_focus();
 
     wire_title(&terminal, &page);
+    install_link_gestures(&terminal);
+    {
+        // 窗口标题跟随当前标签。
+        let window = window.downgrade();
+        let tabs = tabs.downgrade();
+        page.connect_notify_local(Some("title"), move |page, _| {
+            let (Some(window), Some(tabs)) = (window.upgrade(), tabs.upgrade()) else {
+                return;
+            };
+            if tabs
+                .selected_page()
+                .is_some_and(|selected| selected == *page)
+            {
+                let title = page.title();
+                if !title.is_empty() {
+                    window.set_title(Some(title.as_str()));
+                }
+            }
+        });
+    }
 
     {
         let page = page.downgrade();
@@ -476,7 +527,7 @@ fn open_tab(
     // 没有显式 cwd（也没有 OSC 7）时，从用户主目录开始，而不是继承
     // yimi-terminal 进程自己的 cwd。
     let cwd = cwd.map(Path::to_path_buf).or_else(home_directory);
-    spawn_terminal(&terminal, &argv, cwd.as_deref());
+    spawn_terminal(&terminal, &argv, cwd.as_deref(), pid);
 }
 
 fn home_directory() -> Option<PathBuf> {
@@ -486,7 +537,12 @@ fn home_directory() -> Option<PathBuf> {
         .filter(|path| path.is_dir())
 }
 
-fn spawn_terminal(terminal: &vte4::Terminal, argv: &[String], cwd: Option<&Path>) {
+fn spawn_terminal(
+    terminal: &vte4::Terminal,
+    argv: &[String],
+    cwd: Option<&Path>,
+    pid: Rc<Cell<Option<gtk::glib::Pid>>>,
+) {
     if argv.is_empty() {
         terminal.feed("yimi-terminal: 空命令\r\n".as_bytes());
         return;
@@ -508,7 +564,10 @@ fn spawn_terminal(terminal: &vte4::Terminal, argv: &[String], cwd: Option<&Path>
         -1,
         None::<&gio::Cancellable>,
         move |result| match result {
-            Ok(pid) => callback_terminal.watch_child(pid),
+            Ok(child_pid) => {
+                pid.set(Some(child_pid));
+                callback_terminal.watch_child(child_pid);
+            }
             Err(error) => {
                 tracing::error!(%error, "启动终端子进程失败");
                 callback_terminal.feed(
@@ -591,10 +650,169 @@ fn wire_title(terminal: &vte4::Terminal, page: &adw::TabPage) {
 }
 
 #[allow(deprecated)]
-fn current_directory(tabs: &adw::TabView) -> Option<PathBuf> {
-    let terminal = selected_terminal(tabs)?;
-    let uri = terminal.current_directory_uri()?;
-    gio::File::for_uri(uri.as_str()).path()
+fn current_directory(
+    tabs: &adw::TabView,
+    runtime: &Rc<RefCell<Vec<TabRuntime>>>,
+) -> Option<PathBuf> {
+    let page = tabs.selected_page()?;
+    let terminal = page.child().downcast::<vte4::Terminal>().ok()?;
+    if let Some(uri) = terminal.current_directory_uri() {
+        if let Some(path) = gio::File::for_uri(uri.as_str()).path() {
+            return Some(path);
+        }
+    }
+    // bash 默认不发 OSC 7，退回到子进程的 cwd。
+    let pid = runtime
+        .borrow()
+        .iter()
+        .find(|entry| entry.page == page)
+        .and_then(|entry| entry.pid.get())?;
+    std::fs::read_link(format!("/proc/{}/cwd", pid.0)).ok()
+}
+
+/// URL 匹配正则（VTE 用 PCRE2）。`Ctrl+Click` 和右键「打开链接」共用。
+const URL_PATTERN: &str = r#"(?i)\b(?:https?://|ftp://|mailto:)[^\s"'<>]+"#;
+
+/// 从点击位置取链接：先看 OSC 8 超链接，再看正则匹配到的纯文本 URL。
+fn link_at(terminal: &vte4::Terminal, x: f64, y: f64) -> Option<String> {
+    if let Some(uri) = terminal.check_hyperlink_at(x, y) {
+        let uri = uri.to_string();
+        if !uri.is_empty() {
+            return Some(uri);
+        }
+    }
+    let (text, tag) = terminal.check_match_at(x, y);
+    if tag >= 0 {
+        text.map(|value| clean_url(value.to_string()))
+    } else {
+        None
+    }
+}
+
+/// 去掉 URL 末尾常见的标点；括号只在没有配对时才去掉。
+fn clean_url(mut uri: String) -> String {
+    loop {
+        let Some(last) = uri.chars().last() else {
+            return uri;
+        };
+        let trim = match last {
+            '.' | ',' | ';' | ':' | '!' | '?' => true,
+            ')' => uri.matches('(').count() < uri.matches(')').count(),
+            ']' => uri.matches('[').count() < uri.matches(']').count(),
+            _ => false,
+        };
+        if !trim {
+            return uri;
+        }
+        uri.pop();
+    }
+}
+
+fn open_uri(uri: &str) {
+    if let Err(error) = gio::AppInfo::launch_default_for_uri(uri, None::<&gio::AppLaunchContext>) {
+        tracing::warn!(%error, %uri, "打开链接失败");
+    }
+}
+
+/// 给一个 terminal 装上 Ctrl+Click 打开链接和右键菜单。
+fn install_link_gestures(terminal: &vte4::Terminal) {
+    let ctrl_click = gtk::GestureClick::new();
+    ctrl_click.set_button(gtk::gdk::BUTTON_PRIMARY);
+    {
+        let terminal = terminal.clone();
+        ctrl_click.connect_pressed(move |gesture, _, x, y| {
+            let ctrl = gesture
+                .current_event()
+                .map(|event| {
+                    event
+                        .modifier_state()
+                        .contains(gtk::gdk::ModifierType::CONTROL_MASK)
+                })
+                .unwrap_or(false);
+            if !ctrl {
+                return;
+            }
+            if let Some(uri) = link_at(&terminal, x, y) {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                open_uri(&uri);
+            }
+        });
+    }
+    terminal.add_controller(ctrl_click);
+
+    let group = gio::SimpleActionGroup::new();
+    for (name, callback) in [
+        (
+            "copy",
+            Box::new(|terminal: &vte4::Terminal| {
+                terminal.copy_clipboard_format(vte4::Format::Text);
+            }) as Box<dyn Fn(&vte4::Terminal)>,
+        ),
+        (
+            "paste",
+            Box::new(|terminal: &vte4::Terminal| {
+                terminal.paste_clipboard();
+            }),
+        ),
+        (
+            "select-all",
+            Box::new(|terminal: &vte4::Terminal| {
+                terminal.select_all();
+            }),
+        ),
+        (
+            "clear",
+            Box::new(|terminal: &vte4::Terminal| {
+                terminal.reset(true, true);
+            }),
+        ),
+    ] {
+        let action = gio::SimpleAction::new(name, None);
+        let terminal = terminal.clone();
+        action.connect_activate(move |_, _| callback(&terminal));
+        group.add_action(&action);
+    }
+
+    let link: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let open_link = gio::SimpleAction::new("open-link", None);
+    open_link.set_enabled(false);
+    {
+        let link = link.clone();
+        open_link.connect_activate(move |_, _| {
+            if let Some(uri) = link.borrow().as_deref() {
+                open_uri(uri);
+            }
+        });
+    }
+    group.add_action(&open_link);
+    terminal.insert_action_group("ctx", Some(&group));
+
+    let menu = gio::Menu::new();
+    menu.append(Some("复制"), Some("ctx.copy"));
+    menu.append(Some("粘贴"), Some("ctx.paste"));
+    menu.append(Some("全选"), Some("ctx.select-all"));
+    menu.append(Some("打开链接"), Some("ctx.open-link"));
+    menu.append(Some("清屏"), Some("ctx.clear"));
+
+    let right_click = gtk::GestureClick::new();
+    right_click.set_button(gtk::gdk::BUTTON_SECONDARY);
+    {
+        let terminal = terminal.clone();
+        let open_link = open_link.clone();
+        right_click.connect_pressed(move |gesture, _, x, y| {
+            let uri = link_at(&terminal, x, y);
+            open_link.set_enabled(uri.is_some());
+            *link.borrow_mut() = uri;
+            let popover = gtk::PopoverMenu::from_model(Some(&menu));
+            popover.set_parent(&terminal);
+            popover.set_has_arrow(false);
+            popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            popover.connect_closed(|popover| popover.unparent());
+            popover.popup();
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+        });
+    }
+    terminal.add_controller(right_click);
 }
 
 fn apply_config(terminal: &vte4::Terminal, config: &TerminalConfig, font_scale: f64) {
@@ -640,4 +858,33 @@ fn apply_config(terminal: &vte4::Terminal, config: &TerminalConfig, font_scale: 
 
 fn parse_color(value: &str) -> Option<gtk::gdk::RGBA> {
     gtk::gdk::RGBA::parse(value).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean_url;
+
+    #[test]
+    fn trims_trailing_punctuation() {
+        assert_eq!(
+            clean_url("https://example.com/foo.".to_string()),
+            "https://example.com/foo"
+        );
+        assert_eq!(
+            clean_url("https://example.com/a,b".to_string()),
+            "https://example.com/a,b"
+        );
+        assert_eq!(
+            clean_url("https://example.com/x)".to_string()),
+            "https://example.com/x"
+        );
+    }
+
+    #[test]
+    fn keeps_balanced_parentheses() {
+        assert_eq!(
+            clean_url("https://example.com/wiki/Foo_(bar)".to_string()),
+            "https://example.com/wiki/Foo_(bar)"
+        );
+    }
 }
