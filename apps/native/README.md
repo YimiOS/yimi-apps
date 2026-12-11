@@ -9,7 +9,7 @@ yimi-terminal/   GTK4 + VTE4 终端（M1 完成，M2 部分）
 yimi-files/      GTK4 + GIO 文件管理器（M0 浏览）
 yimi-screenshot/ GTK4 截图（M0 屏幕捕获）
 yimi-archive/    GTK4 归档管理器（M0 打开/列表/解压）
-apps.list        安装清单（默认打成 .mapp；session/install-apps.sh 读取）
+apps.list        安装清单（默认打成 .mapp；scripts/install-apps.sh 读取）
 scripts/env.sh   libadwaita dev 头文件缺失时的本地构建环境
 scripts/bootstrap-adw.sh  没有 root 时把 libadwaita-1-dev 解到 .tools/
 ```
@@ -33,8 +33,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 安装原生应用（默认 `.mapp`）：
 
 ```bash
-./session/install-apps.sh --apply terminal             # ~/Applications/Terminal.mapp
-sudo ./session/install-apps.sh --apply --system terminal  # /Applications/Terminal.mapp
+./scripts/install-apps.sh --apply terminal             # ~/Applications/Terminal.mapp
+sudo ./scripts/install-apps.sh --apply --system terminal  # /Applications/Terminal.mapp
 ```
 
 `--version`/`--help` 不依赖显示环境；demo 在 niri 里的 Wayland app_id 是

@@ -103,11 +103,12 @@ pub fn add_app_action(
 
 /// 注册窗口级动作；`accel` 例如 `"<primary>f"`。
 pub fn add_window_action(
-    window: &libadwaita::ApplicationWindow,
+    window: &impl IsA<gtk::ApplicationWindow>,
     name: &str,
     accel: Option<&str>,
     callback: impl Fn() + 'static,
 ) {
+    let window = window.as_ref();
     let action = libadwaita::gio::SimpleAction::new(name, None);
     action.connect_activate(move |_, _| callback());
     window.add_action(&action);

@@ -8,6 +8,17 @@
 > 依赖：`yimi-appkit`、`yimi-capture`（M0 未使用 layer-shell）
 > 关联：[总计划](../native-apps-plan.md) · [应用分册索引](README.md) · [CLAUDE.md](../../CLAUDE.md)
 
+## 当前修订（2026-12-08）
+
+- 修复点击截图失败：`yimi-capture` 优先识别当前 Yimi Compositor 的 Unix IPC，调用已有 `screenshot` 接口；保留 niri、grim 回退。
+- 屏幕截图可预览、保存 PNG、复制图片；区域截图使用 slurp 选择，在单显示器下按显示器原点与像素比例裁剪 PNG，Esc 取消后恢复窗口。
+- 当前 Yimi 后端尚无独立窗口捕获能力，窗口按钮禁用并显示原因，不使用整屏冒充窗口截图。
+- 合成器截图 IPC 新增可选 `show_pointer` 参数；旧调用未传参时继续包含指针。应用默认不包含指针，需更新合成器并重新登录才能让该选项完整生效。
+- 捕获任务断开或失败后恢复窗口与按钮；重新截图/关闭时清理临时 PNG；保存文件名加入微秒，避免同秒保存相互覆盖。
+- 图标改为 TDesign 蓝底四角选区框与箭头，完全去除相机元素。安装脚本优先读取 `data/icons/screenshot.png`。
+- 验证：capture 15 项测试通过，含 IPC 成功/失败、不覆盖目标和区域缩放裁剪；原生 workspace 测试、clippy 与 release 构建通过；合成器 50 项测试通过（1 项 GLES 默认忽略）。独立原生 Wayland 会话中实际验证屏幕捕获、PNG 保存、另一应用读回图片剪贴板、真实鼠标拖选区域、取消和后端失败后 UI 恢复。
+- 安装入口：`sudo bash /tmp/yimi-install-screenshot.sh`，仅替换截图应用二进制、新图标和合成器，保留备份、失败回滚；不主动重启桌面。系统安装需用户终端提权。实际 DRM 会话待安装后验收。
+
 ## 1. 结论
 
 截图应用分两层：

@@ -104,7 +104,7 @@ apps/native/
 ### 3.7 打包/安装
 
 - 旧式 `.desktop` 模板（仅 `--desktop`）：输出 `<name>.desktop`，`Exec=/usr/local/bin/<name>`；原生应用默认 `.mapp`：`/Applications/<Name>.mapp`。
-- `session/install-apps.sh`：构建/安装原生应用（或扩展 `install-system.sh`）；先 dry-run。
+- `scripts/install-apps.sh`：构建/安装原生应用（或扩展 `install-system.sh`）；先 dry-run。
 - 图标：`apps/native/<app>/data/icons/`；安装到 `~/.local/share/icons` 或 `/usr/share/icons`。
 - `--version` 输出 `yimi-<name> <version>`。
 - 日志/配置路径约定写进 appkit 文档。
@@ -200,7 +200,7 @@ apps/native/
 - `crates/platform`（XDG/config/spawn/notify）、`crates/calc`、`crates/fsearch`、
   `crates/capture`、`crates/archive`；`shell-core` 改为依赖 calc/fsearch 并保留
   `search::evaluate` / `search::format_number` / `search::search_files` re-export。
-- `apps/native/apps.list`、`session/install-apps.sh`（默认 dry-run；原生应用默认打包成
+- `apps/native/apps.list`、`scripts/install-apps.sh`（默认 dry-run；原生应用默认打包成
   `.mapp`，`--system` 写 `/Applications`，`--desktop` 仅旧式兼容）；
   `session/apps/yimi-app.desktop.in` 保留给 `--desktop`；`--version`/`--help`。
 - 文档：[appkit 用法](appkit.md)。

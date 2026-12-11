@@ -2,6 +2,7 @@
 
 mod config;
 mod terminal;
+mod window;
 
 use std::path::PathBuf;
 

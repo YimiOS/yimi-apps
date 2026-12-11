@@ -1,6 +1,6 @@
 # Yimi 原生应用开发总计划
 
-> **2026-11-29 更新**：桌面改用 **Noctalia Shell + Umbriel**；应用开发迁到 **`Yimi-apps`**；Tauri 应用 UI 从 Semi 改为 **TDesign**；Launchpad 只消费 Applications 里的 `.iapp`/`.mapp`，不兼容 deb/rpm、未解包 AppImage、`.desktop`。详见 [2026-11-29 重组决策](reorg-2026-11-29.md)。
+> 应用在 **Yimi-apps** 开发；自研 Shell 与 Smithay 合成器在 **Yimi-shell** 开发，保留 niri 回退。Tauri 应用使用 **TDesign**；Launchpad 消费 Applications 里的 `.iapp`/`.mapp`。详见 [项目边界与开发约定](project-boundaries.md)。
 >
 > 状态：计划，范围已确认（2026-11-14）
 > 更新：2026-11-14
@@ -458,9 +458,9 @@ VM 无硬件加速，数字会偏差；真机复测后再收紧。
 
 ### 5.8 打包与安装
 
-- 阶段 4 先用 `/usr/local/bin` + `session/apps/*.desktop` + `session/install-apps.sh`。
-- 原生 Yimi 应用是**系统组件**，不打包成 `.mapp`；`.mapp`/`.iapp` 留给第三方/用户应用。
-- 阶段 5 再考虑 deb（`yimi-terminal`、`yimi-files` 等），由 `install-system.sh` 或独立包安装。
+- 原生应用由 `scripts/install-apps.sh` 默认打包为 `.mapp`，安装清单为 `apps/native/apps.list`。
+- 用户安装到 `~/Applications`；`--system` 安装到 `/Applications`；默认 dry-run。
+- `--desktop` 提供传统可执行文件与 `.desktop` 安装兼容模式。
 - 图标放 `apps/native/<app>/data/icons/`，安装到 `/usr/share/icons/hicolor/...` 或 `~/.local/share/icons`。
 - 每个应用提供 `--version`，安装脚本用它做升级检查。
 

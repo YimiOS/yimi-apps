@@ -17,6 +17,9 @@
 set -euo pipefail
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+if [[ -d "$ROOT/../yimi-shell/crates/desktop-index" ]]; then
+    bash "$ROOT/scripts/check-app-catalog.sh" "$ROOT/../yimi-shell"
+fi
 LIST="$ROOT/apps/native/apps.list"
 TEMPLATE="$ROOT/session/apps/yimi-app.desktop.in"
 APPLY=0
@@ -116,7 +119,11 @@ install_mapp() {
     local stage="$stage_root/$bundle_name.mapp"
     local dest="$DEST_DIR/$bundle_name.mapp"
     local icon_src icon_rel=""
-    icon_src=$(find_icon "$icon" || true)
+    if [ -f "$ROOT/apps/native/$package/data/icons/$binary.png" ]; then
+        icon_src="$ROOT/apps/native/$package/data/icons/$binary.png"
+    else
+        icon_src=$(find_icon "$icon" || true)
+    fi
     if [ -n "$icon_src" ]; then
         icon_rel="Resources/icon.png"
     fi
@@ -128,7 +135,10 @@ install_mapp() {
         return
     fi
 
-    rm -rf "$stage"
+    # A previous system installation may have left a root-owned staging bundle.
+    # Use a fresh directory so ordinary user builds never need to delete it.
+    mkdir -p "$stage_root"
+    stage=$(mktemp -d "$stage_root/$bundle_name.mapp.XXXXXXXX")
     mkdir -p "$stage/bin" "$stage/Resources"
     install -m755 "$binary_path" "$stage/bin/$binary"
     if [ -n "$icon_src" ]; then
@@ -143,6 +153,7 @@ bundle_name = "$(toml_escape "$bundle_name")"
 exec = "bin/$(toml_escape "$binary")"
 icon = "$(toml_escape "$icon_rel")"
 kind = "native"
+window_ids = ["$(toml_escape "$binary")"]
 comment = "$(toml_escape "$comment")"
 
 [names]
@@ -161,6 +172,7 @@ EOF
     fi
     chmod -R a+rX "$dest"
     chmod 755 "$dest/bin/$binary"
+    rm -rf "$stage"
     echo "[done]   $dest"
 }
 

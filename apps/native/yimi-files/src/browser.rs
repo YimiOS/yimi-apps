@@ -1,6 +1,6 @@
 //! 文件浏览器窗口：真实目录、历史栈、面包屑、列表视图与打开动作。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
@@ -26,6 +26,7 @@ struct State {
     history: Vec<PathBuf>,
     index: usize,
     show_hidden: bool,
+    search_query: String,
 }
 
 pub struct Browser {
@@ -38,11 +39,15 @@ pub struct Browser {
     error_page: adw::StatusPage,
     breadcrumb: gtk::Box,
     hidden_button: gtk::ToggleButton,
+    search_bar: gtk::SearchBar,
+    search_entry: gtk::SearchEntry,
     back_button: gtk::Button,
     forward_button: gtk::Button,
     sidebar: gtk::ListBox,
     sidebar_paths: RefCell<Vec<PathBuf>>,
     clipboard: RefCell<Clipboard>,
+    directory_signature: RefCell<String>,
+    grid_mode: Cell<bool>,
 }
 
 impl Browser {
@@ -50,6 +55,7 @@ impl Browser {
         let window = YimiWindow::new(app, "文件");
         window.set_default_size(1040, 700);
         window.window().add_css_class("yimi-files");
+        let theme_button = crate::theme::install(window.window());
 
         let (sidebar, sidebar_paths) = build_sidebar();
         let sidebar_scroller = gtk::ScrolledWindow::builder()
@@ -75,6 +81,18 @@ impl Browser {
             .child(&view)
             .build();
 
+        let grid_factory = grid_factory();
+        let grid = gtk::GridView::new(Some(selection.clone()), Some(grid_factory));
+        grid.set_max_columns(8);
+        grid.set_min_columns(2);
+        grid.set_single_click_activate(false);
+        let grid_scroller = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::Automatic)
+            .vexpand(true)
+            .child(&grid)
+            .build();
+
         let empty_page = adw::StatusPage::builder()
             .title("空文件夹")
             .description("这里没有可显示的项目。")
@@ -89,6 +107,7 @@ impl Browser {
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
         stack.set_vexpand(true);
         stack.add_named(&list_scroller, Some("content"));
+        stack.add_named(&grid_scroller, Some("grid"));
         stack.add_named(&empty_page, Some("empty"));
         stack.add_named(&error_page, Some("error"));
 
@@ -100,7 +119,15 @@ impl Browser {
         status.set_margin_bottom(5);
         status.add_css_class("dim-label");
 
+        let search_entry = gtk::SearchEntry::new();
+        search_entry.set_placeholder_text(Some("搜索当前文件夹"));
+        search_entry.set_hexpand(true);
+        let search_bar = gtk::SearchBar::new();
+        search_bar.set_child(Some(&search_entry));
+        search_bar.set_key_capture_widget(Some(window.window()));
+
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(&search_bar);
         content.append(&stack);
         content.append(&status);
 
@@ -124,6 +151,12 @@ impl Browser {
             .tooltip_text("显示隐藏文件 (Ctrl+H)")
             .build();
         hidden_button.add_css_class("flat");
+        let search_button = icon_button("system-search-symbolic", "搜索当前文件夹 (Ctrl+F)");
+        let view_button = gtk::ToggleButton::builder()
+            .icon_name("view-grid-symbolic")
+            .tooltip_text("网格视图")
+            .build();
+        view_button.add_css_class("flat");
         let menu = gio::Menu::new();
         menu.append(Some("新建文件夹"), Some("win.new-folder"));
         menu.append(Some("粘贴"), Some("win.paste"));
@@ -142,6 +175,9 @@ impl Browser {
         window.header().pack_start(&forward_button);
         window.header().pack_start(&up_button);
         window.header().pack_end(&hidden_button);
+        window.header().pack_end(&search_button);
+        window.header().pack_end(&view_button);
+        window.header().pack_end(&theme_button);
         window.header().pack_end(&refresh_button);
         window.header().pack_end(&menu_button);
 
@@ -152,6 +188,7 @@ impl Browser {
                 history: Vec::new(),
                 index: 0,
                 show_hidden: false,
+                search_query: String::new(),
             }),
             list,
             selection,
@@ -160,10 +197,14 @@ impl Browser {
             error_page,
             breadcrumb,
             hidden_button: hidden_button.clone(),
+            search_bar: search_bar.clone(),
+            search_entry: search_entry.clone(),
             back_button: back_button.clone(),
             forward_button: forward_button.clone(),
             sidebar: sidebar.clone(),
             sidebar_paths: RefCell::new(sidebar_paths),
+            directory_signature: RefCell::new(String::new()),
+            grid_mode: Cell::new(false),
             clipboard: RefCell::new(Clipboard {
                 paths: Vec::new(),
                 cut: false,
@@ -180,6 +221,8 @@ impl Browser {
             &refresh_button,
         );
         connect_hidden(&browser, &hidden_button);
+        connect_search(&browser, &search_button, &search_bar, &search_entry);
+        connect_view_mode(&browser, &view_button);
         connect_sidebar(&browser);
         connect_activate(&browser, &view);
 
@@ -187,6 +230,35 @@ impl Browser {
             .filter(|path| path.is_dir())
             .unwrap_or_else(home_dir);
         browser.navigate(start, true);
+        let weak = Rc::downgrade(&browser);
+        glib::timeout_add_seconds_local(3, move || {
+            let Some(browser) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let current = browser.state.borrow().current.clone();
+            // Monitor application directories and bundle contents, including same-path
+            // icon replacement. Other directories keep their explicit refresh behavior.
+            let has_bundles = (0..browser.list.n_items()).any(|i| {
+                browser
+                    .list
+                    .item(i)
+                    .and_downcast::<glib::BoxedAnyObject>()
+                    .is_some_and(|object| object.borrow::<Entry>().bundle.is_some())
+            });
+            if current
+                .file_name()
+                .is_some_and(|name| name == "Applications")
+                || has_bundles
+            {
+                let show_hidden = browser.state.borrow().show_hidden;
+                if let Ok(entries) = read_directory(&current, show_hidden) {
+                    if directory_signature(&entries) != *browser.directory_signature.borrow() {
+                        browser.refresh();
+                    }
+                }
+            }
+            glib::ControlFlow::Continue
+        });
         browser
     }
 
@@ -220,15 +292,43 @@ impl Browser {
             state.current = path.clone();
         }
 
+        *self.directory_signature.borrow_mut() = directory_signature(&entries);
+        let selected = self.selected_entry().map(|entry| entry.path);
+        let query = self.state.borrow().search_query.to_lowercase();
+        let entries: Vec<Entry> = if query.is_empty() {
+            entries
+        } else {
+            entries
+                .into_iter()
+                .filter(|entry| entry.name.to_lowercase().contains(&query))
+                .collect()
+        };
         self.list.remove_all();
         for entry in &entries {
             self.list.append(&glib::BoxedAnyObject::new(entry.clone()));
         }
-        self.selection.set_selected(u32::MAX);
+        self.selection.set_selected(
+            entries
+                .iter()
+                .position(|entry| Some(&entry.path) == selected.as_ref())
+                .map(|index| index as u32)
+                .unwrap_or(u32::MAX),
+        );
         self.rebuild_breadcrumb(&path);
-        self.status.set_label(&format!("{} 项", entries.len()));
+        let status_text = if query.is_empty() {
+            format!("{} 项", entries.len())
+        } else {
+            format!(
+                "{} 项（搜索：{}）",
+                entries.len(),
+                self.state.borrow().search_query
+            )
+        };
+        self.status.set_label(&status_text);
         self.stack.set_visible_child_name(if entries.is_empty() {
             "empty"
+        } else if self.grid_mode.get() {
+            "grid"
         } else {
             "content"
         });
@@ -806,6 +906,18 @@ fn connect_actions(browser: &Rc<Browser>) {
     let weak = Rc::downgrade(browser);
     ui::add_window_action(
         browser.window.window(),
+        "search",
+        Some("<primary>f"),
+        move || {
+            if let Some(browser) = weak.upgrade() {
+                browser.search_bar.set_search_mode(true);
+                browser.search_entry.grab_focus();
+            }
+        },
+    );
+    let weak = Rc::downgrade(browser);
+    ui::add_window_action(
+        browser.window.window(),
         "go-back",
         Some("<alt>Left"),
         move || {
@@ -938,6 +1050,61 @@ fn connect_actions(browser: &Rc<Browser>) {
             }
         },
     );
+}
+
+fn connect_search(
+    browser: &Rc<Browser>,
+    button: &gtk::Button,
+    search_bar: &gtk::SearchBar,
+    search_entry: &gtk::SearchEntry,
+) {
+    let weak = Rc::downgrade(browser);
+    button.connect_clicked({
+        let search_bar = search_bar.clone();
+        let search_entry = search_entry.clone();
+        move |_| {
+            search_bar.set_search_mode(true);
+            search_entry.grab_focus();
+        }
+    });
+    let weak_changed = weak.clone();
+    search_entry.connect_search_changed(move |entry| {
+        if let Some(browser) = weak_changed.upgrade() {
+            browser.state.borrow_mut().search_query = entry.text().to_string();
+            let current = browser.state.borrow().current.clone();
+            browser.navigate(current, false);
+        }
+    });
+    let weak_close = weak;
+    search_bar.connect_search_mode_enabled_notify(move |bar| {
+        if !bar.is_search_mode() {
+            if let Some(browser) = weak_close.upgrade() {
+                browser.state.borrow_mut().search_query.clear();
+                browser.search_entry.set_text("");
+                let current = browser.state.borrow().current.clone();
+                browser.navigate(current, false);
+            }
+        }
+    });
+}
+
+fn connect_view_mode(browser: &Rc<Browser>, button: &gtk::ToggleButton) {
+    let weak = Rc::downgrade(browser);
+    button.connect_toggled(move |button| {
+        if let Some(browser) = weak.upgrade() {
+            browser.grid_mode.set(button.is_active());
+            if matches!(
+                browser.stack.visible_child_name().as_deref(),
+                Some("content" | "grid")
+            ) {
+                browser.stack.set_visible_child_name(if button.is_active() {
+                    "grid"
+                } else {
+                    "content"
+                });
+            }
+        }
+    });
 }
 
 fn connect_buttons(
@@ -1155,15 +1322,13 @@ fn add_columns(view: &gtk::ColumnView, browser: Weak<Browser>) {
             return;
         };
         if let Some(image) = row.first_child().and_downcast::<gtk::Image>() {
-            if let Some(icon) = entry
+            let icon = entry
                 .bundle
                 .as_ref()
                 .and_then(|bundle| bundle.icon.as_ref())
-            {
-                image.set_from_file(Some(icon));
-            } else {
-                image.set_icon_name(Some(&entry.icon));
-            }
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|| entry.icon.clone());
+            yimi_desktop_index::icon::set_image(&image, &icon, 16);
         }
         if let Some(label) = row.last_child().and_downcast::<gtk::Label>() {
             label.set_label(&entry.name);
@@ -1187,6 +1352,57 @@ fn add_columns(view: &gtk::ColumnView, browser: Weak<Browser>) {
     view.append_column(&text_column("修改时间", 150, |entry| {
         format_time(entry.modified)
     }));
+}
+
+fn grid_factory() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        box_.set_margin_top(14);
+        box_.set_margin_bottom(14);
+        box_.set_margin_start(8);
+        box_.set_margin_end(8);
+        box_.set_size_request(110, 110);
+        let image = gtk::Image::new();
+        image.set_pixel_size(48);
+        image.set_halign(gtk::Align::Center);
+        let label = gtk::Label::new(None);
+        label.set_halign(gtk::Align::Center);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_max_width_chars(14);
+        box_.append(&image);
+        box_.append(&label);
+        item.set_child(Some(&box_));
+    });
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let Some(object) = item.item().and_downcast::<glib::BoxedAnyObject>() else {
+            return;
+        };
+        let entry = object.borrow::<Entry>();
+        let Some(box_) = item.child().and_downcast::<gtk::Box>() else {
+            return;
+        };
+        if let Some(image) = box_.first_child().and_downcast::<gtk::Image>() {
+            let icon = entry
+                .bundle
+                .as_ref()
+                .and_then(|bundle| bundle.icon.as_ref())
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|| entry.icon.clone());
+            yimi_desktop_index::icon::set_image(&image, &icon, 48);
+        }
+        if let Some(label) = box_.last_child().and_downcast::<gtk::Label>() {
+            label.set_label(&entry.name);
+            label.set_tooltip_text(Some(&entry.path.to_string_lossy()));
+        }
+    });
+    factory
 }
 
 fn text_column(
@@ -1252,4 +1468,21 @@ fn home_dir() -> PathBuf {
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"))
+}
+
+fn directory_signature(entries: &[Entry]) -> String {
+    let mut signature = format!("{entries:?}");
+    for entry in entries {
+        if let Some(icon) = entry
+            .bundle
+            .as_ref()
+            .and_then(|bundle| bundle.icon.as_ref())
+        {
+            signature.push_str(&format!(
+                "{:?}",
+                yimi_desktop_index::icon_version(&icon.to_string_lossy())
+            ));
+        }
+    }
+    signature
 }

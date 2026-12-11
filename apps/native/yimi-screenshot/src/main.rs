@@ -1,4 +1,4 @@
-//! Yimi Screenshot：调用 niri/grim 捕获，然后在 GTK4 里预览、保存、复制。
+//! Yimi Screenshot：调用 Yimi/niri/grim 捕获，然后在 GTK4 里预览、保存、复制。
 //!
 //! M0 只做捕获闭环；编辑器的裁剪/箭头/文字和设置/历史见
 //! `docs/apps/screenshot.md` 的 M1/M2。
@@ -22,6 +22,7 @@ struct ScreenshotApp {
     editor_status: gtk::Label,
     capture_buttons: Vec<gtk::Button>,
     pointer: gtk::CheckButton,
+    supported: Vec<bool>,
     current: RefCell<Option<PathBuf>>,
     busy: Cell<bool>,
 }
@@ -45,9 +46,15 @@ impl ScreenshotApp {
         let title = gtk::Label::new(Some("截取屏幕"));
         title.add_css_class("title-2");
         title.set_xalign(0.0);
-        let hint = gtk::Label::new(Some(
-            "区域和窗口使用 niri 自带的选择界面；截图后可在编辑器里保存或复制。",
-        ));
+        let backend = yimi_capture::probe();
+        let hint_text = match &backend {
+            Ok(backend) if backend.name() == "Yimi Compositor" => {
+                "区域截图时拖动选择范围，按 Esc 取消；屏幕截图直接捕获当前显示器。"
+            }
+            Ok(_) => "选择截图方式；完成后可预览、保存或复制图片。",
+            Err(_) => "未找到可用的截图后端，请检查当前桌面会话。",
+        };
+        let hint = gtk::Label::new(Some(hint_text));
         hint.set_xalign(0.0);
         hint.set_wrap(true);
         hint.add_css_class("dim-label");
@@ -82,6 +89,11 @@ impl ScreenshotApp {
                 CaptureMode::Window { .. } => "截取当前窗口",
                 CaptureMode::Screen => "截取当前屏幕",
             }));
+            let supported = backend.as_ref().is_ok_and(|backend| backend.supports(mode));
+            button.set_sensitive(supported);
+            if !supported {
+                button.set_tooltip_text(Some("当前截图后端暂不支持此模式"));
+            }
             modes.append(&button);
             capture_buttons.push((button, mode));
         }
@@ -145,8 +157,26 @@ impl ScreenshotApp {
                 .map(|(button, _)| button.clone())
                 .collect(),
             pointer,
+            supported: capture_buttons
+                .iter()
+                .map(|(_, mode)| {
+                    backend
+                        .as_ref()
+                        .is_ok_and(|backend| backend.supports(*mode))
+                })
+                .collect(),
             current: RefCell::new(None),
             busy: Cell::new(false),
+        });
+
+        let weak = Rc::downgrade(&this);
+        this.window.window().connect_close_request(move |_| {
+            if let Some(app) = weak.upgrade() {
+                if let Some(path) = app.current.borrow_mut().take() {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+            glib::Propagation::Proceed
         });
 
         for (button, mode) in capture_buttons {
@@ -186,8 +216,8 @@ impl ScreenshotApp {
 
     fn set_busy(&self, busy: bool) {
         self.busy.set(busy);
-        for button in &self.capture_buttons {
-            button.set_sensitive(!busy);
+        for (button, supported) in self.capture_buttons.iter().zip(&self.supported) {
+            button.set_sensitive(!busy && *supported);
         }
         self.pointer.set_sensitive(!busy);
     }
@@ -238,20 +268,33 @@ impl ScreenshotApp {
                         if let Some(app) = weak.upgrade() {
                             app.window.window().set_visible(true);
                             app.window.present();
-                            app.set_status(&format!("截图失败：{err}"));
+                            if matches!(err, yimi_capture::Error::Cancelled) {
+                                app.set_status("已取消截图，请重新选择截图方式");
+                            } else {
+                                app.set_status(&format!("截图失败：{err}"));
+                            }
                             app.set_busy(false);
                         }
                         glib::ControlFlow::Break
                     }
                     Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
-                    Err(TryRecvError::Disconnected) => glib::ControlFlow::Break,
+                    Err(TryRecvError::Disconnected) => {
+                        if let Some(app) = weak.upgrade() {
+                            app.window.present();
+                            app.set_status("截图任务意外结束，请重试");
+                            app.set_busy(false);
+                        }
+                        glib::ControlFlow::Break
+                    }
                 }
             });
         });
     }
 
     fn show_editor(self: &Rc<Self>, path: PathBuf) {
-        *self.current.borrow_mut() = Some(path.clone());
+        if let Some(previous) = self.current.borrow_mut().replace(path.clone()) {
+            let _ = std::fs::remove_file(previous);
+        }
         self.picture.set_filename(Some(&path));
         self.stack.set_visible_child_name("editor");
         self.editor_status.set_label("已捕获；可保存或复制");
@@ -261,7 +304,9 @@ impl ScreenshotApp {
     }
 
     fn reset(self: &Rc<Self>) {
-        *self.current.borrow_mut() = None;
+        if let Some(previous) = self.current.borrow_mut().take() {
+            let _ = std::fs::remove_file(previous);
+        }
         self.picture.set_filename(None::<&std::path::Path>);
         self.stack.set_visible_child_name("capture");
         self.editor_status.set_label("");
@@ -288,7 +333,7 @@ impl ScreenshotApp {
             "Screenshot from {}.png",
             glib::DateTime::now_local()
                 .ok()
-                .and_then(|time| time.format("%Y-%m-%d %H-%M-%S").ok())
+                .and_then(|time| time.format("%Y-%m-%d %H-%M-%S-%f").ok())
                 .map(|text| text.to_string())
                 .unwrap_or_else(|| "screenshot".to_string())
         );

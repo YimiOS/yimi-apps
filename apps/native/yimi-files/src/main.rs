@@ -7,6 +7,7 @@ mod browser;
 mod bundle;
 mod entry;
 mod operations;
+mod theme;
 
 use std::path::PathBuf;
 

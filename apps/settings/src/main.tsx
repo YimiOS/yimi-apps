@@ -8,7 +8,11 @@ import 'tdesign-react/es/style/index.css'
 import { App } from './App'
 import './styles.css'
 
-document.documentElement.setAttribute('theme-mode', 'dark')
+const savedTheme = localStorage.getItem('yimi.settings.theme')
+const useDarkTheme = savedTheme === 'dark' || (
+  savedTheme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches
+)
+document.documentElement.setAttribute('theme-mode', useDarkTheme ? 'dark' : 'light')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

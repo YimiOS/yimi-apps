@@ -14,6 +14,27 @@
 >
 > **2026-12-05（批次 1）**：补上查找条（`Ctrl+Shift+F`，窗口级，作用于当前标签）、`colors.cursor`、按 `window.columns/rows` 估算初始窗口尺寸、`behavior.copy_on_select`、关闭运行中标签的确认、`--help` 与参数单测（7 个测试）。查找条/关标签确认的键盘操作仍需人工验收（沙箱里的合成按键无法带 Shift）。
 
+## 系统标题栏与 TDesign 风格（2026-12-08）
+
+- 主窗口使用普通 `GtkApplicationWindow`，不设置自定义标题栏，不绘制窗口控制按钮。GTK 在支持的系统上协商服务端装饰，其他环境保留工具包回退。
+- 新建标签、标签列表和应用菜单位于独立的业务工具栏；标签不拉伸填满窗口。使用 TDesign 深色配色、蓝色选中态、紧凑圆角控件和菜单。
+- 窗口标题继续跟随当前标签，终端内容配色继续尊重已有配置。
+- Yimi Compositor 补充 GTK4 4.18 所使用的 KDE legacy decoration 协议，复用现有 28px 系统标题栏的绘制和命中。此协议不依赖 KDE 桌面组件；已有 xdg-decoration 模式优先，客户端装饰不会被强制覆盖。
+- 实测：独立 fcitx5 + 原生 Wayland 会话中 `inspect_windows` 确认 `server_titlebar=true`；截图展示真实合成器标题栏。右键、全选、复制动作及关闭菜单后的输入回归通过。
+- 原生 workspace 测试及 clippy 通过；合成器 50 项测试通过（另 1 项 GLES 默认忽略），包含 legacy Server/Client/release 切换与保留 CSD 的真实协议回归；release 构建通过。
+- 需要同时更新终端与合成器，保存工作并重新登录后生效。安装前的桌面仍使用旧版；niri 与真实 DRM 物理鼠标矩阵尚需验收。
+
+## 右键菜单修订（2026-12-08）
+
+- 使用 VTE 的 `context-menu-model` / `setup-context-menu` 原生入口，移除竞争鼠标事件的手动 Popover 手势；由 VTE 管理定位、关闭及键盘入口。
+- 提供复制、粘贴、全选、打开链接、清屏；无选区时禁用复制，仅点击链接时启用打开链接。补齐 URL 匹配必需的 `PCRE2_MULTILINE` 标志。
+- 菜单 action 使用弱引用，避免 action group 与终端相互持有。
+- 验证：9 项单测、fmt、clippy 与 release 构建通过；隔离 Yimi Compositor 中原生 Wayland 的真实鼠标右键、重复弹出、全选和复制动作通过；XWayland 下另验证复制文本及粘贴到 shell 的实际结果。
+- 原生 Wayland 的 `Shift+F10` 入口可弹出；自动化重复键盘测试在菜单动作之间显式重新聚焦窗口，不作为焦点恢复已验收的证据。
+- 根因已复现：fcitx5 持有 `InputMethodKeyboardGrab` 时，Yimi Compositor 的 popup grab 校验把它误判为冲突模态抓取，立即发送 `popup_done`。修复位于 `Yimi-shell/compositor/yimi-compositor/src/xdg.rs`：保留输入法的键盘路由与客户端焦点，继续安装 popup 的鼠标抓取；其他模态抓取仍检查 serial。
+- 带隔离配置的真实 fcitx5 + 原生 Wayland 鼠标回归：修复前菜单立即消失；修复后菜单、重复弹出、全选、复制动作通过，关闭菜单后物理按键路径仍可通过输入法向 shell 输入并执行命令。合成器新增两项真实 Wayland 协议回归，49 项测试通过（另 1 项 GLES 测试默认忽略）。
+- 系统安装仍在 `/Applications/Terminal.mapp`，源码构建不会自动更新该应用包；安装更新后需重新打开终端验收。
+
 ## 1. 结论
 
 用 **GTK4 + VTE4** 做一个真正的终端模拟器：PTY、标签、滚动缓冲、复制粘贴、搜索、字体缩放、配置文件和 fcitx5 输入法。**不自己写渲染器**，也不把 WebView 终端作为过渡。它是 Wave 1 的第一个应用，同时用来验证 `yimi-appkit`、GTK4 输入法和打包流程。

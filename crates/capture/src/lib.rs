@@ -7,18 +7,20 @@
 //! - [`GrimCapture`]：grim + slurp 兜底（grim 的窗口截图没有等价命令，
 //!   返回 [`Error::Unsupported`]）。
 //!
-//! 未来 Smithay 合成器实现同一个 [`CaptureBackend`]，应用不需要改。
+//! - [`YimiCapture`]：Yimi 合成器 IPC，屏幕捕获与 slurp 区域选择。
 //!
 //! 许可证：MIT。
 
 mod grim;
 mod niri;
+mod yimi;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use grim::GrimCapture;
 pub use niri::NiriCapture;
+pub use yimi::YimiCapture;
 
 /// 屏幕/窗口截图默认等待文件出现的时限。
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -89,6 +91,10 @@ impl Color {
 pub trait CaptureBackend {
     fn name(&self) -> &'static str;
 
+    fn supports(&self, _mode: CaptureMode) -> bool {
+        true
+    }
+
     /// 截图并把文件写到 `request.path`，返回实际路径。
     fn capture(&self, request: &CaptureRequest) -> Result<PathBuf>;
 
@@ -96,18 +102,20 @@ pub trait CaptureBackend {
     fn pick_color(&self) -> Result<Color>;
 }
 
-/// 选择可用的后端：niri 会话优先，其次 grim。
+/// 选择当前会话的后端：Yimi IPC 优先，其次 niri、grim。
 ///
-/// 不能只看 `niri` 二进制是否存在：切到 Umbriel 后 niri 仍可能留在 PATH 里，
+/// 不能只看 `niri` 二进制是否存在：切到其他桌面后 niri 仍可能留在 PATH 里，
 /// 但 `NIRI_SOCKET` 不存在，niri IPC 会失败。以会话环境变量为准。
 pub fn probe() -> Result<Box<dyn CaptureBackend + Send + Sync>> {
-    if std::env::var_os("NIRI_SOCKET").is_some() && program_exists("niri") {
+    if let Some(socket) = YimiCapture::session_socket() {
+        Ok(Box::new(YimiCapture::with_socket(socket)))
+    } else if std::env::var_os("NIRI_SOCKET").is_some() && program_exists("niri") {
         Ok(Box::new(NiriCapture::new()))
     } else if program_exists("grim") && program_exists("slurp") {
         Ok(Box::new(GrimCapture::new()))
     } else {
         Err(Error::MissingProgram(
-            "niri（NIRI_SOCKET）或 grim + slurp".to_string(),
+            "Yimi 合成器截图接口、niri（NIRI_SOCKET）或 grim + slurp".to_string(),
         ))
     }
 }
@@ -142,6 +150,12 @@ pub enum Error {
 
     #[error("无法解析合成器输出：{0}")]
     Parse(String),
+
+    #[error("截图后端错误：{0}")]
+    Backend(String),
+
+    #[error("已取消截图")]
+    Cancelled,
 
     #[error("{0}")]
     Unsupported(&'static str),

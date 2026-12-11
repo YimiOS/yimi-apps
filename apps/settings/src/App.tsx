@@ -6,17 +6,41 @@ import {
   Card,
   Dialog,
   Input,
+  Menu,
+  Radio,
   Popconfirm,
   Select,
   Space,
   Switch,
-  Tabs,
   Tag,
   Typography,
 } from 'tdesign-react'
-import { RefreshIcon } from 'tdesign-icons-react'
+import {
+  AppIcon,
+  DesktopIcon,
+  InfoCircleIcon,
+  KeyboardIcon,
+  PaletteIcon,
+  PoweroffIcon,
+  RefreshIcon,
+  SearchIcon,
+  SecuredIcon,
+  SettingIcon,
+} from 'tdesign-icons-react'
 import { useCallback, useEffect, useState } from 'react'
 import './styles.css'
+
+const sections = [
+  { id: 'appearance', label: '外观', description: '调整设置应用的主题与显示风格', icon: PaletteIcon, group: '偏好设置' },
+  { id: 'ime', label: '键盘与输入法', description: '管理输入法与中英文切换', icon: KeyboardIcon, group: '偏好设置' },
+  { id: 'apps', label: '应用管理', description: '安装、更新和管理应用权限', icon: AppIcon, group: '系统' },
+  { id: 'security', label: '安全与隐私', description: '管理应用更新的可信签名密钥', icon: SecuredIcon, group: '系统' },
+  { id: 'session', label: '会话', description: '查看当前桌面会话与登录选项', icon: PoweroffIcon, group: '系统' },
+  { id: 'about', label: '关于本机', description: '查看设备信息与系统运行环境', icon: InfoCircleIcon, group: '系统' },
+] as const
+
+type SectionId = (typeof sections)[number]['id']
+type ThemeMode = 'system' | 'light' | 'dark'
 
 interface SystemInfo {
   hostname: string
@@ -373,6 +397,29 @@ function InstalledAppRow({
 }
 
 export function App() {
+  const [activeSection, setActiveSection] = useState<SectionId>('about')
+  const [search, setSearch] = useState('')
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    const saved = localStorage.getItem('yimi.settings.theme')
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
+  })
+  const currentSection = sections.find((section) => section.id === activeSection)!
+  const visibleSections = sections.filter((section) =>
+    `${section.label} ${section.description}`.includes(search.trim()),
+  )
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const dark = themeMode === 'dark' || (themeMode === 'system' && preference.matches)
+      document.documentElement.setAttribute('theme-mode', dark ? 'dark' : 'light')
+    }
+    apply()
+    localStorage.setItem('yimi.settings.theme', themeMode)
+    preference.addEventListener('change', apply)
+    return () => preference.removeEventListener('change', apply)
+  }, [themeMode])
+
   const [info, setInfo] = useState<SystemInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -422,7 +469,7 @@ export function App() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [setError])
 
   const refreshApps = useCallback(async () => {
     setAppsLoading(true)
@@ -448,7 +495,7 @@ export function App() {
     } finally {
       setAppsLoading(false)
     }
-  }, [])
+  }, [setError])
 
   const refreshKeys = useCallback(async () => {
     setKeysLoading(true)
@@ -459,7 +506,7 @@ export function App() {
     } finally {
       setKeysLoading(false)
     }
-  }, [])
+  }, [setError])
 
   useEffect(() => {
     let disposed = false
@@ -881,24 +928,73 @@ export function App() {
 
   return (
     <div className="settings">
-      <header className="settings__header">
-        <div>
-          <Typography.Title className="settings__title" level="h3">
-            Yimi 设置
-          </Typography.Title>
-          <Typography.Text theme="secondary">
-            TDesign · Yimi Desktop
-          </Typography.Text>
+      <aside className="settings__sidebar" aria-label="设置分类">
+        <div className="settings__brand">
+          <span className="settings__brand-icon"><SettingIcon /></span>
+          <div>
+            <h1>设置</h1>
+            <span>Yimi OS</span>
+          </div>
         </div>
-        <Button
-          icon={<RefreshIcon />}
-          loading={loading || appsLoading}
-          onClick={() => void refreshAll()}
-        >
-          刷新
-        </Button>
-      </header>
+        <Input
+          className="settings__search"
+          aria-label="搜索设置分类"
+          prefixIcon={<SearchIcon />}
+          placeholder="搜索设置"
+          value={search}
+          onChange={setSearch}
+          clearable
+        />
+        <nav className="settings__navigation" aria-label="设置导航">
+          <Menu
+            className="settings__menu"
+            width="100%"
+            value={activeSection}
+            onChange={(value) => setActiveSection(value as SectionId)}
+          >
+            {['偏好设置', '系统'].map((group) => {
+              const entries = visibleSections.filter((section) => section.group === group)
+              return entries.length > 0 ? (
+                <Menu.MenuGroup key={group} title={group}>
+                  {entries.map(({ id, label, icon: Icon }) => (
+                    <Menu.MenuItem key={id} value={id} icon={<Icon />}>
+                      {label}
+                    </Menu.MenuItem>
+                  ))}
+                </Menu.MenuGroup>
+              ) : null
+            })}
+          </Menu>
+          {visibleSections.length === 0 && (
+            <div className="settings__search-empty">没有匹配的设置分类</div>
+          )}
+        </nav>
+        <div className="settings__device">
+          <span className="settings__device-icon"><DesktopIcon /></span>
+          <div>
+            <strong>{info?.hostname || '这台电脑'}</strong>
+            <span>Yimi 桌面</span>
+          </div>
+        </div>
+      </aside>
 
+      <main className="settings__main">
+        <header className="settings__header">
+          <div>
+            <h2 className="settings__title">{currentSection.label}</h2>
+            <p className="settings__description">{currentSection.description}</p>
+          </div>
+          <Button
+            className="settings__refresh"
+            variant="outline"
+            icon={<RefreshIcon />}
+            loading={loading || appsLoading || keysLoading}
+            onClick={() => void refreshAll()}
+          >
+            刷新
+          </Button>
+        </header>
+        <div className="settings__content" key={activeSection}>
       {error && (
         <Alert
           className="settings__banner"
@@ -909,29 +1005,44 @@ export function App() {
         />
       )}
 
-      <Tabs className="settings__tabs" defaultValue="about">
-        <Tabs.TabPanel label="关于" value="about">
-          <Card className="settings__card" title="系统信息">
+
+        {activeSection === 'about' && (
+          <section className="settings__section" aria-label={currentSection.label}>
+          <div className="settings__about-hero">
+            <div className="settings__os-mark" aria-hidden="true">Y</div>
+            <div>
+              <h3>Yimi OS</h3>
+              <p>让桌面回归简单与专注</p>
+              <Tag variant="light" theme="primary">桌面系统</Tag>
+            </div>
+          </div>
+          <Card className="settings__card" title="设备信息">
             {info ? (
               <div className="settings__rows">
-                <InfoRow label="主机名" value={info.hostname} />
-                <InfoRow label="系统" value={info.os} />
-                <InfoRow label="内核" value={info.kernel} />
-                <InfoRow label="会话" value={info.session} />
-                <InfoRow label="合成器" value={info.compositor} />
-                <InfoRow label="屏幕" value={info.screen} />
-                <InfoRow label="键盘布局" value={info.keyboard_layout} />
-                <InfoRow label="当前输入法" value={info.input_method} />
+                <InfoRow label="设备名称" value={info.hostname} />
+                <InfoRow label="操作系统" value={info.os} />
+                <InfoRow label="内核版本" value={info.kernel} />
+                <InfoRow label="显示器" value={info.screen} />
               </div>
             ) : (
               <Typography.Text theme="secondary">
-                {loading ? '正在读取系统信息…' : '没有系统信息'}
+                {loading ? '正在读取设备信息…' : '暂时无法读取设备信息'}
               </Typography.Text>
             )}
           </Card>
-        </Tabs.TabPanel>
+          <Card className="settings__card" title="运行环境">
+            <div className="settings__rows">
+              <InfoRow label="桌面会话" value={info?.session ?? '—'} />
+              <InfoRow label="合成器" value={info?.compositor ?? '—'} />
+              <InfoRow label="键盘布局" value={info?.keyboard_layout ?? '—'} />
+              <InfoRow label="当前输入法" value={info?.input_method ?? '—'} />
+            </div>
+          </Card>
+          </section>
+        )}
 
-        <Tabs.TabPanel label="输入法" value="ime">
+        {activeSection === 'ime' && (
+          <section className="settings__section" aria-label={currentSection.label}>
           <Card className="settings__card" title="fcitx5">
             <Space direction="vertical" className="settings__stack">
               <div className="settings__ime-state">
@@ -969,9 +1080,11 @@ export function App() {
               </Space>
             </Space>
           </Card>
-        </Tabs.TabPanel>
+          </section>
+        )}
 
-        <Tabs.TabPanel label="应用" value="apps">
+        {activeSection === 'apps' && (
+          <section className="settings__section" aria-label={currentSection.label}>
           <div className="settings__apps">
             <Card className="settings__card" title="导入 AppImage">
               <Space direction="vertical" className="settings__stack">
@@ -1034,7 +1147,7 @@ export function App() {
                     theme="success"
                     message={appMessage}
                     closeBtn
-          onClose={() => setAppMessage(null)}
+                    onClose={() => setAppMessage(null)}
                   />
                 )}
               </Space>
@@ -1201,10 +1314,12 @@ export function App() {
               </>
             )}
           </Dialog>
-        </Tabs.TabPanel>
+          </section>
+        )}
 
 
-        <Tabs.TabPanel label="安全" value="security">
+        {activeSection === 'security' && (
+          <section className="settings__section" aria-label={currentSection.label}>
           <div className="settings__apps">
             <Card
               className="settings__card"
@@ -1283,7 +1398,7 @@ export function App() {
                     theme="success"
                     message={keyMessage}
                     closeBtn
-          onClose={() => setKeyMessage(null)}
+                    onClose={() => setKeyMessage(null)}
                   />
                 )}
                 <div className="settings__keys">
@@ -1377,9 +1492,11 @@ export function App() {
               </Space>
             </Card>
           </div>
-        </Tabs.TabPanel>
+          </section>
+        )}
 
-        <Tabs.TabPanel label="会话" value="session">
+        {activeSection === 'session' && (
+          <section className="settings__section" aria-label={currentSection.label}>
           <Card className="settings__card" title="当前会话">
             <Space direction="vertical" className="settings__stack">
               <InfoRow label="会话类型" value={info?.session ?? '未知'} />
@@ -1409,30 +1526,51 @@ export function App() {
               )}
             </Space>
           </Card>
-        </Tabs.TabPanel>
+          </section>
+        )}
 
-        <Tabs.TabPanel label="外观" value="appearance">
-          <Card className="settings__card" title="外观">
-            <Space direction="vertical" className="settings__stack">
-              <div className="settings__ime-state">
-                <Typography.Text theme="secondary">设计系统</Typography.Text>
-                <Tag theme="primary" variant="light" size="large">
-                  TDesign
-                </Tag>
+        {activeSection === 'appearance' && (
+          <section className="settings__section" aria-label={currentSection.label}>
+          <Card className="settings__card" title="主题模式">
+            <p className="settings__card-description">选择适合你的显示风格，仅应用于设置窗口。</p>
+            <div className="settings__theme-previews" aria-hidden="true">
+              <div className={`settings__theme-preview settings__theme-preview--light ${themeMode === 'light' ? 'is-selected' : ''}`}>
+                <div className="settings__mini-sidebar"><i /><i /><i /></div>
+                <div className="settings__mini-content"><i /><i /><i /></div>
               </div>
-              <div className="settings__ime-state">
-                <Typography.Text theme="secondary">主题</Typography.Text>
-                <Tag theme="default" variant="light" size="large">
-                  暗色
-                </Tag>
+              <div className={`settings__theme-preview settings__theme-preview--dark ${themeMode === 'dark' ? 'is-selected' : ''}`}>
+                <div className="settings__mini-sidebar"><i /><i /><i /></div>
+                <div className="settings__mini-content"><i /><i /><i /></div>
               </div>
-              <Typography.Text theme="secondary">
-                主题切换、壁纸与强调色会在后续版本加入；这里暂不做假开关。
-              </Typography.Text>
-            </Space>
+              <div className={`settings__theme-preview settings__theme-preview--system ${themeMode === 'system' ? 'is-selected' : ''}`}>
+                <div className="settings__mini-sidebar"><i /><i /><i /></div>
+                <div className="settings__mini-content"><i /><i /><i /></div>
+              </div>
+            </div>
+            <Radio.Group
+              className="settings__theme-options"
+              value={themeMode}
+              onChange={(value) => setThemeMode(value as ThemeMode)}
+              options={[
+                { value: 'light', label: '浅色' },
+                { value: 'dark', label: '深色' },
+                { value: 'system', label: '自动' },
+              ]}
+            />
           </Card>
-        </Tabs.TabPanel>
-      </Tabs>
+          <Card className="settings__card" title="桌面个性化">
+            <div className="settings__preference-row">
+              <div>
+                <Typography.Text strong>壁纸与强调色</Typography.Text>
+                <p className="settings__card-description">桌面个性化选项将在后续版本提供。</p>
+              </div>
+              <Tag variant="light">暂未开放</Tag>
+            </div>
+          </Card>
+          </section>
+        )}
+        </div>
+      </main>
     </div>
   )
 }

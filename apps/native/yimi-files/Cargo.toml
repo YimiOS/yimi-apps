@@ -11,7 +11,7 @@ autobins = false
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 tracing = "0.1"
-yimi-desktop-index = { path = "../../../crates/desktop-index" }
+yimi-desktop-index = { path = "../../../crates/desktop-index", features = ["gtk4-icons"] }
 yimi-appkit = { path = "../appkit" }
 yimi-platform = { path = "../../../crates/platform" }
 

@@ -154,7 +154,7 @@ gettext 多语言还没有实现（`i18n::tr` 当前原样返回）。
 4. 依赖共享 crate 时用 `path = "../../../crates/..."`（例如
    `yimi-fsearch`、`yimi-capture`、`yimi-archive-core`）。
 5. 在 `apps/native/apps.list` 加一行（含 `bundle_id`/`bundle_name`）；原生应用默认由
-   `session/install-apps.sh` 打成 `.mapp`，旧式 `.desktop` 仅 `--desktop` 使用。
+   `scripts/install-apps.sh` 打成 `.mapp`，旧式 `.desktop` 仅 `--desktop` 使用。
 6. 图标放 `apps/native/yimi-<name>/data/icons/`；先做空窗口，再写业务。
 7. 验收：`cargo fmt`、`cargo clippy -- -D warnings`、`cargo test`；
    在 niri 里跑起来，`niri msg windows` 的 app_id 正确；配置/日志路径生成。

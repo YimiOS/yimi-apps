@@ -1,0 +1,102 @@
+/* TDesign-inspired light surface: white canvas, blue actions, compact controls. */
+window.yimi-files {
+  background: @files_bg;
+  color: @files_fg;
+}
+window.yimi-files headerbar,
+window.yimi-files headerbar:backdrop {
+  background: @files_surface;
+  color: @files_fg;
+  border-bottom: 1px solid @files_border;
+  box-shadow: none;
+  min-height: 48px;
+}
+window.yimi-files button {
+  min-height: 30px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+window.yimi-files button:hover { background: @files_hover; }
+window.yimi-files button:checked,
+window.yimi-files button:active {
+  background: @files_selected;
+  color: @files_accent;
+}
+window.yimi-files .navigation-sidebar {
+  background: @files_surface;
+  border-right: 1px solid @files_border;
+  padding: 8px 6px;
+}
+window.yimi-files .navigation-sidebar row {
+  min-height: 36px;
+  border-radius: 6px;
+  margin: 2px 0;
+}
+window.yimi-files .navigation-sidebar row:selected {
+  background: @files_selected;
+  color: @files_accent;
+}
+window.yimi-files columnview {
+  background: @files_surface;
+  border: 1px solid @files_border;
+  border-radius: 8px;
+}
+window.yimi-files columnview header button {
+  background: @files_bg;
+  color: @files_muted;
+  border-radius: 0;
+}
+window.yimi-files columnview header button label {
+  color: @files_muted;
+  opacity: 1;
+}
+window.yimi-files columnview row:hover { background: @files_hover; }
+window.yimi-files columnview row:selected {
+  background: @files_selected;
+  color: @files_accent;
+}
+window.yimi-files searchbar > revealer > box {
+  background: @files_surface;
+  border-bottom: 1px solid @files_border;
+  padding: 8px 12px;
+}
+window.yimi-files searchbar entry {
+  background: @files_bg;
+  border: 1px solid @files_border;
+  border-radius: 6px;
+  padding: 6px 10px;
+  box-shadow: none;
+}
+window.yimi-files searchbar entry:focus-within {
+  border-color: @files_accent;
+  box-shadow: 0 0 0 1px @files_accent;
+}
+window.yimi-files popover > contents {
+  background: @files_surface;
+  border: 1px solid @files_border;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+  padding: 5px;
+}
+
+/* GTK list/grid children have their own theme colors; style both foreground
+   and surface so a system dark preference cannot hide unselected entries. */
+window.yimi-files columnview listview,
+window.yimi-files gridview,
+window.yimi-files .navigation-sidebar,
+window.yimi-files popover,
+window.yimi-files entry {
+  background-color: @files_surface;
+  color: @files_fg;
+}
+window.yimi-files columnview cell,
+window.yimi-files gridview child,
+window.yimi-files .navigation-sidebar row,
+window.yimi-files button { color: @files_fg; }
+window.yimi-files gridview child { border-radius: 8px; }
+window.yimi-files gridview child:hover { background: @files_hover; }
+window.yimi-files gridview child:selected,
+window.yimi-files columnview row:selected cell {
+  background: @files_selected;
+  color: @files_accent;
+}

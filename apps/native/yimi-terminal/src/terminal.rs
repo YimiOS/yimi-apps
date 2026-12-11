@@ -12,7 +12,9 @@ use yimi_appkit::adw;
 use yimi_appkit::adw::gio;
 use yimi_appkit::adw::gtk;
 use yimi_appkit::adw::prelude::*;
-use yimi_appkit::{ui, YimiApp, YimiWindow};
+use yimi_appkit::{ui, YimiApp};
+
+use crate::window::TerminalWindow;
 
 use crate::config::TerminalConfig;
 
@@ -37,9 +39,9 @@ pub struct LaunchOptions {
 }
 
 /// 建窗口、标签栏、快捷键，并打开第一个标签。
-pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> YimiWindow {
+pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> TerminalWindow {
     let title = options.title.clone().unwrap_or_else(|| "终端".to_string());
-    let window = YimiWindow::new(app, &title);
+    let window = TerminalWindow::new(app, &title);
     window.set_default_size(960, 640);
     window.window().add_css_class("yimi-terminal");
 
@@ -51,7 +53,9 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
 
     let tab_bar = adw::TabBar::new();
     tab_bar.set_view(Some(&tabs));
-    tab_bar.set_autohide(true);
+    tab_bar.set_autohide(false);
+    tab_bar.set_expand_tabs(false);
+    tab_bar.add_css_class("terminal-tabs");
     window.add_top_bar(&tab_bar);
 
     // 查找条：窗口级，作用于当前选中的标签。VTE 的搜索状态本来就是每个
@@ -67,7 +71,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
         .icon_name("list-add-symbolic")
         .tooltip_text("新建标签 (Ctrl+Shift+T)")
         .build();
-    window.header().pack_start(&new_button);
+    tab_bar.set_start_action_widget(Some(&new_button));
 
     let menu = gio::Menu::new();
     menu.append(Some("新建标签"), Some("win.new-tab"));
@@ -87,7 +91,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
         .tooltip_text("菜单")
         .menu_model(&menu)
         .build();
-    window.header().pack_end(&menu_button);
+    tab_bar.set_end_action_widget(Some(&menu_button));
 
     // 每个标签的子进程是否还在运行，关闭标签时用来确认。
     let runtime: Rc<RefCell<Vec<TabRuntime>>> = Rc::new(RefCell::new(Vec::new()));
@@ -446,11 +450,11 @@ fn open_tab(
     command: Option<Vec<String>>,
     title: Option<String>,
     runtime: &Rc<RefCell<Vec<TabRuntime>>>,
-    window: &adw::ApplicationWindow,
+    window: &gtk::ApplicationWindow,
 ) {
     let terminal = vte4::Terminal::new();
     apply_config(&terminal, config, font_scale);
-    if let Ok(regex) = vte4::Regex::for_match(URL_PATTERN, 0) {
+    if let Ok(regex) = vte4::Regex::for_match(URL_PATTERN, PCRE2_MULTILINE) {
         let tag = terminal.match_add_regex(&regex, 0);
         terminal.match_set_cursor_name(tag, "pointer");
     }
@@ -670,6 +674,9 @@ fn current_directory(
     std::fs::read_link(format!("/proc/{}/cwd", pid.0)).ok()
 }
 
+// VTE requires multiline mode for terminal text matching.
+const PCRE2_MULTILINE: u32 = 0x0000_0400;
+
 /// URL 匹配正则（VTE 用 PCRE2）。`Ctrl+Click` 和右键「打开链接」共用。
 const URL_PATTERN: &str = r#"(?i)\b(?:https?://|ftp://|mailto:)[^\s"'<>]+"#;
 
@@ -768,8 +775,12 @@ fn install_link_gestures(terminal: &vte4::Terminal) {
         ),
     ] {
         let action = gio::SimpleAction::new(name, None);
-        let terminal = terminal.clone();
-        action.connect_activate(move |_, _| callback(&terminal));
+        let terminal = terminal.downgrade();
+        action.connect_activate(move |_, _| {
+            if let Some(terminal) = terminal.upgrade() {
+                callback(&terminal);
+            }
+        });
         group.add_action(&action);
     }
 
@@ -794,25 +805,38 @@ fn install_link_gestures(terminal: &vte4::Terminal) {
     menu.append(Some("打开链接"), Some("ctx.open-link"));
     menu.append(Some("清屏"), Some("ctx.clear"));
 
-    let right_click = gtk::GestureClick::new();
-    right_click.set_button(gtk::gdk::BUTTON_SECONDARY);
-    {
-        let terminal = terminal.clone();
-        let open_link = open_link.clone();
-        right_click.connect_pressed(move |gesture, _, x, y| {
-            let uri = link_at(&terminal, x, y);
-            open_link.set_enabled(uri.is_some());
-            *link.borrow_mut() = uri;
-            let popover = gtk::PopoverMenu::from_model(Some(&menu));
-            popover.set_parent(&terminal);
-            popover.set_has_arrow(false);
-            popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-            popover.connect_closed(|popover| popover.unparent());
-            popover.popup();
-            gesture.set_state(gtk::EventSequenceState::Claimed);
-        });
-    }
-    terminal.add_controller(right_click);
+    // Let VTE own popup creation, positioning and dismissal. A separate click
+    // gesture competes with VTE's own gesture and mouse-reporting handling.
+    terminal.set_context_menu_model(Some(&menu));
+    let copy = group
+        .lookup_action("copy")
+        .and_downcast::<gio::SimpleAction>();
+    terminal.connect_local("setup-context-menu", false, move |values| {
+        use gtk::glib::translate::ToGlibPtr;
+
+        let Ok(terminal) = values[0].get::<vte4::Terminal>() else {
+            return None;
+        };
+        // vte4 0.10 does not wrap VteEventContext. The opaque pointer is borrowed
+        // only for this signal emission and must never be retained.
+        let context = unsafe {
+            gtk::glib::gobject_ffi::g_value_get_pointer(values[1].to_glib_none().0)
+                .cast::<vte4::ffi::VteEventContext>()
+        };
+        let mut x = 0.0;
+        let mut y = 0.0;
+        let has_position = !context.is_null()
+            && unsafe {
+                vte4::ffi::vte_event_context_get_coordinates(context, &mut x, &mut y) != 0
+            };
+        let uri = has_position.then(|| link_at(&terminal, x, y)).flatten();
+        open_link.set_enabled(uri.is_some());
+        *link.borrow_mut() = uri;
+        if let Some(copy) = &copy {
+            copy.set_enabled(terminal.has_selection());
+        }
+        None
+    });
 }
 
 fn apply_config(terminal: &vte4::Terminal, config: &TerminalConfig, font_scale: f64) {

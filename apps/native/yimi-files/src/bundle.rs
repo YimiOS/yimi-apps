@@ -4,11 +4,7 @@
 //! 的 id/显示名/图标，不复制 `desktop-index` 的启动逻辑。启动仍调用
 //! `yimi-desktop-index::launch`，保证 `.iapp` 继续走沙箱。
 
-use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
-
-use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BundleKind {
@@ -42,20 +38,6 @@ impl Bundle {
     }
 }
 
-#[derive(Deserialize)]
-struct Info {
-    #[serde(default)]
-    id: String,
-    #[serde(default)]
-    bundle_name: String,
-    #[serde(default)]
-    exec: String,
-    #[serde(default)]
-    icon: String,
-    #[serde(default)]
-    names: HashMap<String, String>,
-}
-
 /// 目录名以 `.mapp` / `.iapp` 结尾时返回应用包信息；普通目录返回 `None`。
 pub fn detect(path: &Path) -> Option<Bundle> {
     if !path.is_dir() {
@@ -72,78 +54,30 @@ pub fn detect(path: &Path) -> Option<Bundle> {
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "应用".to_string());
 
-    let Ok(text) = fs::read_to_string(path.join("Info.toml")) else {
-        return Some(Bundle {
-            kind,
-            id: None,
-            name: fallback_name,
-            icon: None,
-        });
-    };
-    let Ok(info) = toml::from_str::<Info>(&text) else {
-        return Some(Bundle {
-            kind,
-            id: None,
-            name: fallback_name,
-            icon: None,
-        });
-    };
-
-    let exec = if info.exec.is_empty() {
-        "AppRun"
-    } else {
-        info.exec.as_str()
-    };
-    let valid = !info.id.is_empty()
-        && !exec.starts_with('/')
-        && !exec.split('/').any(|part| part == "..")
-        && path.join(exec).is_file();
-    let name = localized_name(&info, &fallback_name);
-    let icon = bundle_icon(path, &info.icon);
-
+    let entry = yimi_desktop_index::bundle_entry(path);
     Some(Bundle {
         kind,
-        id: valid.then(|| info.id.clone()),
-        name,
-        icon,
+        id: entry
+            .as_ref()
+            .and_then(|entry| entry.id.split_once(':').map(|(_, id)| id.to_owned())),
+        name: entry
+            .as_ref()
+            .map(|entry| entry.name.clone())
+            .unwrap_or(fallback_name),
+        icon: entry.and_then(|entry| (!entry.icon.is_empty()).then(|| PathBuf::from(entry.icon))),
     })
 }
 
-fn localized_name(info: &Info, fallback: &str) -> String {
-    for key in ["zh_CN", "default"] {
-        if let Some(name) = info.names.get(key) {
-            if !name.is_empty() {
-                return name.clone();
-            }
-        }
-    }
-    if !info.bundle_name.is_empty() {
-        return info.bundle_name.clone();
-    }
-    fallback.to_string()
-}
-
+#[cfg(test)]
 fn bundle_icon(dir: &Path, icon: &str) -> Option<PathBuf> {
-    let mut candidates = Vec::new();
-    if !icon.is_empty() {
-        let path = Path::new(icon);
-        if !path.is_absolute() && !icon.split('/').any(|part| part == "..") {
-            candidates.push(dir.join(path));
-            if path.extension().is_none() {
-                candidates.push(dir.join(format!("{icon}.png")));
-                candidates.push(dir.join(format!("{icon}.svg")));
-            }
-        }
-    }
-    for fallback in ["Resources/icon.png", ".DirIcon", "icon.png"] {
-        candidates.push(dir.join(fallback));
-    }
-    candidates.into_iter().find(|path| path.is_file())
+    let icon = yimi_desktop_index::bundle_icon(dir, icon);
+    (!icon.is_empty()).then(|| PathBuf::from(icon))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_dir(tag: &str) -> PathBuf {
@@ -160,13 +94,25 @@ mod tests {
     }
 
     #[test]
+    fn icon_name_prefers_image_over_same_named_executable() {
+        let root = temp_dir("icon-executable");
+        fs::write(root.join("github-desktop"), b"ELF executable").unwrap();
+        fs::write(root.join("github-desktop.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        assert_eq!(
+            bundle_icon(&root, "github-desktop"),
+            Some(root.join("github-desktop.png"))
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn detects_a_valid_mapp() {
         let root = temp_dir("valid");
         let app = root.join("Demo.mapp");
         fs::create_dir_all(app.join("bin")).unwrap();
         fs::create_dir_all(app.join("Resources")).unwrap();
         fs::write(app.join("bin/demo"), b"#!/bin/sh\n").unwrap();
-        fs::write(app.join("Resources/icon.png"), b"png").unwrap();
+        fs::write(app.join("Resources/icon.png"), b"\x89PNG\r\n\x1a\n").unwrap();
         fs::write(
             app.join("Info.toml"),
             r#"

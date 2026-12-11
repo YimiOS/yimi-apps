@@ -14,10 +14,10 @@
       {
         "label": "main",
         "title": "Yimi 设置",
-        "width": 820,
-        "height": 620,
-        "minWidth": 640,
-        "minHeight": 480,
+        "width": 1040,
+        "height": 740,
+        "minWidth": 720,
+        "minHeight": 540,
         "resizable": true,
         "decorations": true,
         "center": true
@@ -28,6 +28,9 @@
     }
   },
   "bundle": {
-    "active": false
+    "active": false,
+    "icon": [
+      "icons/yimi-settings.png"
+    ]
   }
 }

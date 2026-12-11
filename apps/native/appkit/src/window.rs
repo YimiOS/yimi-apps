@@ -99,11 +99,11 @@ impl YimiWindow {
     }
 }
 
-/// 把 Wayland 的 xdg_toplevel app_id 设成短名。
+/// 把 Wayland 的 xdg_toplevel app_id 设成短名，供使用普通 GTK 窗口的应用复用。
 ///
 /// 非 Wayland 后端（X11/嵌套 headless）直接跳过；函数是 GDK 的公开 API。
 #[cfg(target_os = "linux")]
-fn apply_wayland_app_id(window: &gtk::Window, app_id: &str) {
+pub fn apply_wayland_app_id(window: &gtk::Window, app_id: &str) {
     use libadwaita::glib::translate::ToGlibPtr;
 
     let Some(display) = gtk::gdk::Display::default() else {
@@ -134,4 +134,4 @@ fn apply_wayland_app_id(window: &gtk::Window, app_id: &str) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn apply_wayland_app_id(_window: &gtk::Window, _app_id: &str) {}
+pub fn apply_wayland_app_id(_window: &gtk::Window, _app_id: &str) {}

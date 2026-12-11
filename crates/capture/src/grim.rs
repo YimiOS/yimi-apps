@@ -71,6 +71,10 @@ impl CaptureBackend for GrimCapture {
         "grim"
     }
 
+    fn supports(&self, mode: CaptureMode) -> bool {
+        !matches!(mode, CaptureMode::Window { .. })
+    }
+
     fn capture(&self, request: &CaptureRequest) -> Result<PathBuf> {
         validate_request(request)?;
         let geometry = match request.mode {

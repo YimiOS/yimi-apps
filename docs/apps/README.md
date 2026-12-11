@@ -1,6 +1,6 @@
 # Yimi 应用开发分册
 
-> **2026-11-29**：Tauri 应用 UI 统一 **TDesign**（`tdesign-react` / `tdesign-icons-react`），不再新增 Semi；分册中的 Semi 描述视为历史。Launchpad 只消费 Applications 目录里的 `.iapp`/`.mapp`，不兼容 deb/rpm、未解包 AppImage、`.desktop`；详见 [2026-11-29 重组决策](../reorg-2026-11-29.md)。
+> **2026-11-29**：Tauri 应用 UI 统一 **TDesign**（`tdesign-react` / `tdesign-icons-react`），不再新增 Semi；分册中的 Semi 描述视为历史。Launchpad 只消费 Applications 目录里的 `.iapp`/`.mapp`，不兼容 deb/rpm、未解包 AppImage、`.desktop`；详见 [项目边界与开发约定](../project-boundaries.md)。
 
 每个应用一份独立计划，交给不同对话负责。分册是**自包含**的：负责该应用的对话只需要读 [CLAUDE.md](../../CLAUDE.md)、[总计划](../native-apps-plan.md) 和对应分册。
 
@@ -70,7 +70,7 @@
 
 ## 共享约定（所有分册都必须遵守）
 
-- 源码：应用在 **`Yimi-apps`**（原生 GTK4 / Tauri）；本仓库只保留集成/冻结代码。
+- 源码：本仓库 **`Yimi-apps`** 负责原生 GTK4 / Tauri 应用与共享 crate；Shell 与合成器在 **`Yimi-shell`**。
 - 安装标识：`.mapp` 为 `<Name>.mapp`，bundle 内可执行文件为 `bin/<name>`；Wayland app_id 为 `<name>`；`--version` 输出 `<name> <version>`。
 - 配置：`~/.config/yimi/<name>/`；状态：`~/.local/state/yimi/<name>/`；缓存：`~/.cache/yimi/<name>/`。
 - UI：GTK 应用用 `yimi-appkit`；Tauri 应用用 **TDesign**（`tdesign-react`/`tdesign-icons-react`，不再用 Semi）。
@@ -84,7 +84,7 @@
 
 - **Launchpad**：[launchpad-and-app-bundles.md](../launchpad-and-app-bundles.md)。只消费 Applications 里的 `.iapp`/`.mapp`，不做导入/转换。
 - **AppImport**：独立 core + CLI + GUI；AppImage 主路径，deb/rpm 可选后端。
-- **Search**：退役，不再维护；全局搜索用 Noctalia launcher。
+- **Search**：由 `Yimi-shell/shell/yimi-search` 提供，随 Shell 开发。
 
 ## 交接检查表
 
@@ -93,5 +93,5 @@
 - [ ] 依赖已装（见总计划 §8.1）；没有让 agent 非交互 sudo。
 - [ ] 只改自己的目录；共享 crate 改动单独说明。
 - [ ] M0 能启动、能交互、有日志。
-- [ ] 验收用真实 **Umbriel + Noctalia** 会话；迁移期可用 niri。
+- [ ] 验收用真实 **Yimi Compositor + Yimi Shell** 会话，并验证 niri 回退兼容性。
 - [ ] 更新了分册的「当前状态」和 checkbox。

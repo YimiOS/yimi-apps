@@ -1,6 +1,6 @@
 # Launchpad、`.mapp` 应用包与 AppImage / `.iapp`
 
-> **2026-11-29 范围收窄**：Launchpad 只扫描 Applications 目录里**已安装的 bundle**（`appimport` 产出的 `.iapp` 和原生 `.mapp`），**不支持** deb/rpm、未解包 `.AppImage`、`.desktop`，也不在 Launchpad 内做导入/转换。AppImport 是独立产品，负责把 AppImage/deb/rpm 变成 `.iapp`。详见 [2026-11-29 重组决策](reorg-2026-11-29.md)。
+> **2026-11-29 范围收窄**：Launchpad 只扫描 Applications 目录里**已安装的 bundle**（`appimport` 产出的 `.iapp` 和原生 `.mapp`），**不支持** deb/rpm、未解包 `.AppImage`、`.desktop`，也不在 Launchpad 内做导入/转换。AppImport 是独立产品，负责把 AppImage/deb/rpm 变成 `.iapp`。详见 [项目边界与开发约定](project-boundaries.md)。
 
 状态：**M1/M2/M3a/M3b-CLI/M3b-UI（基础）/M4（基础）已实现**。M1 包含 Dock 启动台入口、`/Applications/Launchpad.mapp`、`layout.toml` 分页持久化；M2 包含文件夹、拖拽、重命名、删除和拖出；M3a 已扫描 `.mapp`/`.iapp` 并解析 `Info.toml`；M3b 已提供 `yimi-appimport` CLI，Settings 应用页已接入图形导入、用户/系统级卸载和替换式重新导入；M4 已保留增强元数据并显示版本/更新源，支持通过 `update_url` JSON 清单检查更新，以及**用户确认后下载、Ed25519 清单签名验证、SHA-256 校验并原子替换**，并支持签名清单内的 `next_key_id`/`next_public_key` 公钥轮换；Settings 已提供信任公钥的安装/列出/删除、批量检查与缓存；用户级 systemd timer 会定期后台检查（只检查，不自动下载）。`.iapp` 已默认通过 **bubblewrap** 沙箱启动；启动策略和宿主目录访问都由用户控制（Settings 应用页可显式允许直通、按目录授权），bundle 自己不能关闭沙箱或申请权限，见 §9。
 

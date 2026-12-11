@@ -4219,6 +4219,7 @@ name = "yimi-desktop-index"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "toml 1.2.0+spec-1.1.0",
 ]
 

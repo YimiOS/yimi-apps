@@ -9,6 +9,17 @@
 > app_id：`yimi-settings`（Tauri identifier `dev.yimi.settings`）
 > 关联：[总计划](../native-apps-plan.md) · [应用分册索引](README.md) · [CLAUDE.md](../../CLAUDE.md)
 
+## 当前 UI（2026-12-08）
+
+- 使用现有 Tauri 2 + React + TDesign；顶部页签改为固定左侧分类导航、右侧分组卡片，内容独立滚动。
+- 导航含搜索、外观、键盘与输入法、应用管理、安全与隐私、会话、关于本机；保留现有后端操作。
+- 设置窗口默认自动跟随系统，保留浅色、深色选项，偏好保存在本地；此主题只影响设置应用。
+- 默认窗口 1040×740，最小 720×540。WebKit 实测六类页面切换与窄窗口无横向溢出，主题切换正常。
+- typecheck、lint、前端生产构建与 Tauri release 构建通过。构建仍有前端单包超过 500kB 的提示。
+- 提供 `scripts/package-settings.sh` 打包安装 `Settings.mapp`，默认 dry-run，`--apply` 用户安装，`--system` 系统安装，`--no-build` 使用已有 release；已安装的旧设置仍为 `/usr/local/bin/yimi-settings`，未自动替换。
+- 应用图标为 TDesign 蓝底白色齿轮，与终端配套，源文件在 `src-tauri/icons/yimi-settings.png`。
+- 已从源码构建打开真实 Tauri 窗口供预览，未覆盖 `/usr/local/bin/yimi-settings`。系统信息后端目前仍查询 niri，真实 Yimi 会话的合成器名称/显示器信息需要后续修正。
+
 ## 1. 结论
 
 **不重写为 GTK4。** 现有 Tauri 设置已经能完成输入法、AppImage 应用管理、安全、会话、外观，缺的是 KDE 系统设置的模块：显示、声音、网络、蓝牙、电源、用户、日期时间、区域语言、默认应用、快捷键。

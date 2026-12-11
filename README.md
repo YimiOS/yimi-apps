@@ -17,6 +17,7 @@ crates/
 packages/
   calculator/ calendar/ 以及 wm/theme/system/ui 骨架
 scripts/install-apps.sh      原生应用 .mapp 安装
+scripts/package-settings.sh  Tauri 设置 .mapp 打包与安装
 session/apps/                 .desktop 模板与 AppImage MIME 注册
 docs/apps/                    应用分册（从 Yimi-Desktop 复制）
 ```
@@ -41,8 +42,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 ./scripts/install-apps.sh --apply
 ```
 
-`.mapp` 安装到 `~/Applications`；`--system` 写 `/Applications`。桌面会话与
-Noctalia/Umbriel 配置不在本仓库，见 `Yimi-Desktop`。
+`.mapp` 安装到 `~/Applications`；`--system` 写 `/Applications`。
+自研 Shell、合成器与桌面会话在 `Yimi-shell` 仓库开发，保留 niri 回退适配。
 
 ## 边界
 
