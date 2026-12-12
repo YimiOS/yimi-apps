@@ -67,19 +67,25 @@ impl From<StoredAppearance> for Appearance {
 }
 
 fn apply_palette(provider: &gtk::CssProvider, dark: bool) {
-    let colors = if dark {
-        [
-            "#181818", "#eeeeee", "#242424", "#414141", "#333c4d", "#173463", "#8ab4ff", "#a6a6a6",
-        ]
+    let theme = if dark {
+        yimi_appkit::components::Theme::Dark
     } else {
-        [
-            "#f5f7fa", "#1d2129", "#ffffff", "#e7e9ed", "#f0f5ff", "#e8f3ff", "#0052d9", "#4e5969",
-        ]
+        yimi_appkit::components::Theme::Light
     };
+    let colors = [
+        "@yimi_page",
+        "@yimi_text",
+        "@yimi_surface",
+        "@yimi_border",
+        "@yimi_hover",
+        "@yimi_selected",
+        "@yimi_brand",
+        "@yimi_secondary",
+    ];
     let names = [
         "bg", "fg", "surface", "border", "hover", "selected", "accent", "muted",
     ];
-    let mut css = String::new();
+    let mut css = yimi_appkit::components::stylesheet(theme);
     for (name, value) in names.into_iter().zip(colors) {
         css.push_str(&format!("@define-color files_{name} {value};\n"));
     }

@@ -14,6 +14,7 @@ impl TerminalWindow {
             .default_width(960)
             .default_height(640)
             .build();
+        window.add_css_class("yimi-window");
         // No custom titlebar, undecorated flag or custom window controls. GTK
         // negotiates SSD when available and keeps its platform fallback otherwise.
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -22,13 +23,6 @@ impl TerminalWindow {
         window.connect_realize(move |window| {
             yimi_appkit::window::apply_wayland_app_id(window.upcast_ref(), &app_id);
         });
-        let provider = gtk::CssProvider::new();
-        provider.load_from_string(include_str!("terminal.css"));
-        gtk::style_context_add_provider_for_display(
-            &gtk::prelude::WidgetExt::display(&window),
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
-        );
         Self { window, content }
     }
 

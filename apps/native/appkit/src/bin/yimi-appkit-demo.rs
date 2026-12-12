@@ -46,13 +46,9 @@ fn main() {
             );
 
             let window = YimiWindow::new(app, "Yimi Appkit Demo");
-            window.set_default_size(560, 460);
+            window.set_default_size(640, 680);
 
-            let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
-            page.set_margin_top(24);
-            page.set_margin_bottom(24);
-            page.set_margin_start(24);
-            page.set_margin_end(24);
+            let page = yimi_appkit::components::page();
 
             let banner = yimi_appkit::ui::error_banner("");
             banner.set_revealed(false);
@@ -64,15 +60,14 @@ fn main() {
             page.append(&title);
 
             let subtitle = gtk::Label::new(Some(
-                "原生应用骨架：窗口、Semi 近值主题、配置、日志、单实例。",
+                "原生应用骨架：窗口、TDesign GTK 主题、配置、日志、单实例。",
             ));
             subtitle.add_css_class("yimi-subtitle");
             subtitle.set_xalign(0.0);
             subtitle.set_wrap(true);
             page.append(&subtitle);
 
-            let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
-            card.add_css_class("yimi-card");
+            let card = yimi_appkit::components::card();
 
             let counter = gtk::Label::new(Some(&format!("计数：{}", config.value().counter)));
             counter.add_css_class("yimi-value");
@@ -85,8 +80,10 @@ fn main() {
             card.append(&selected);
 
             let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            let increment = gtk::Button::with_label("加一");
-            increment.add_css_class("yimi-primary");
+            let increment = yimi_appkit::components::button(
+                "加一",
+                yimi_appkit::components::ButtonVariant::Primary,
+            );
             let choose = gtk::Button::with_label("选择文件");
             let about = gtk::Button::with_label("关于");
             let show_error = gtk::Button::with_label("错误横幅");
@@ -105,6 +102,31 @@ fn main() {
             log_path.set_wrap(true);
             card.append(&log_path);
             page.append(&card);
+
+            let controls = yimi_appkit::components::card();
+            controls.append(&yimi_appkit::components::label(
+                "基础组件预览",
+                "yimi-subtitle",
+            ));
+            controls.append(&yimi_appkit::components::entry("输入内容，按 Tab 检查焦点"));
+            let variants = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            for (text, variant) in [
+                (
+                    "次要操作",
+                    yimi_appkit::components::ButtonVariant::Secondary,
+                ),
+                ("危险操作", yimi_appkit::components::ButtonVariant::Danger),
+            ] {
+                variants.append(&yimi_appkit::components::button(text, variant));
+            }
+            let disabled = yimi_appkit::components::button(
+                "不可用",
+                yimi_appkit::components::ButtonVariant::Primary,
+            );
+            disabled.set_sensitive(false);
+            variants.append(&disabled);
+            controls.append(&variants);
+            page.append(&controls);
 
             let config = Rc::new(RefCell::new(config));
 

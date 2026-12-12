@@ -4227,6 +4227,8 @@ dependencies = [
 name = "yimi-settings"
 version = "0.1.0"
 dependencies = [
+ "gio",
+ "libc",
  "serde",
  "serde_json",
  "tauri",

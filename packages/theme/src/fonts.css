@@ -1,0 +1,11 @@
+/* Shared UI typography. Monospace editors and terminals keep their own font. */
+:root {
+  --yimi-font-sans: 'Noto Sans', 'Noto Sans CJK SC', system-ui, sans-serif;
+}
+html body,
+html body[theme-mode],
+html body .semi-always-dark,
+html body .semi-always-light {
+  font-family: var(--yimi-font-sans);
+}
+button, input, select, textarea { font-family: inherit; }

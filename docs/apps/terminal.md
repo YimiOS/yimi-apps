@@ -1,6 +1,7 @@
 # Yimi Terminal 开发计划
 
-> 状态：M0 基本完成，M1 部分完成（2026-11-14）
+> 状态：M0 基本完成，M1 继续验收；2026-12-12 已接入公共 CardTabs 并补齐窗口/退出确认（未更新系统安装包）
+> 当前进度与组件需求：[终端开发进度](../../apps/native/yimi-terminal/DEVELOPMENT.md)；后文保留历史规划，架构草图及旧 AdwTabView 描述以进度文档和当前源码为准。
 > 优先级：P0 / Wave 1
 > 推荐技术：**原生 GTK4 + VTE4（Rust）**
 > 目录：`apps/native/yimi-terminal/`

@@ -1,3 +1,10 @@
+mod audio;
+mod default_apps;
+mod network;
+mod power;
+mod session;
+mod storage;
+
 // Yimi Settings：普通 Tauri 窗口，不做 layer-shell。
 // 只暴露真实可用的系统信息、fcitx5 状态和注销动作，避免假开关。
 use serde::Serialize;
@@ -30,10 +37,6 @@ struct SystemInfo {
     keyboard_layout: String,
 }
 
-fn niri_bin() -> String {
-    std::env::var("YIMI_NIRI_BIN").unwrap_or_else(|_| "niri".to_string())
-}
-
 fn output(program: &str, args: &[&str]) -> Option<String> {
     let output = Command::new(program).args(args).output().ok()?;
     if !output.status.success() {
@@ -64,31 +67,6 @@ fn kernel() -> String {
         .unwrap_or_else(|_| "unknown".to_string())
 }
 
-fn screen() -> String {
-    let bin = niri_bin();
-    let Some(raw) = output(&bin, &["msg", "--json", "outputs"]) else {
-        return "未知".to_string();
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return "未知".to_string();
-    };
-    let Some(first) = value
-        .as_object()
-        .and_then(|outputs| outputs.values().next())
-    else {
-        return "未知".to_string();
-    };
-    let Some(logical) = first.get("logical") else {
-        return "未知".to_string();
-    };
-    let width = logical.get("width").and_then(|value| value.as_i64());
-    let height = logical.get("height").and_then(|value| value.as_i64());
-    match (width, height) {
-        (Some(width), Some(height)) => format!("{width}×{height}"),
-        _ => "未知".to_string(),
-    }
-}
-
 fn keyboard_layout() -> String {
     let Some(status) = output("localectl", &["status"]) else {
         return "未知".to_string();
@@ -109,13 +87,89 @@ fn current_input_method() -> String {
 }
 
 #[tauri::command]
-fn system_info() -> SystemInfo {
+async fn storage_info() -> Result<storage::StorageInfo, String> {
+    tauri::async_runtime::spawn_blocking(storage::read)
+        .await
+        .map_err(|error| format!("读取存储空间任务失败：{error}"))?
+}
+
+#[tauri::command]
+async fn change_audio(
+    direction: audio::Direction,
+    name: String,
+    action: audio::Action,
+) -> Result<audio::AudioInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || audio::change(direction, name, action))
+        .await
+        .map_err(|e| format!("声音操作任务失败：{e}"))?
+}
+
+#[tauri::command]
+async fn default_apps_info() -> Result<Vec<default_apps::Association>, String> {
+    tauri::async_runtime::spawn_blocking(default_apps::read)
+        .await
+        .map_err(|e| format!("读取默认应用任务失败：{e}"))
+}
+
+#[tauri::command]
+async fn change_default_app(
+    mime: String,
+    id: String,
+) -> Result<Vec<default_apps::Association>, String> {
+    tauri::async_runtime::spawn_blocking(move || default_apps::change(mime, id))
+        .await
+        .map_err(|e| format!("设置默认应用任务失败：{e}"))?
+}
+
+#[tauri::command]
+async fn network_info() -> Result<network::NetworkInfo, String> {
+    tauri::async_runtime::spawn_blocking(network::read)
+        .await
+        .map_err(|e| format!("读取网络任务失败：{e}"))?
+}
+
+#[tauri::command]
+async fn power_info() -> Result<power::PowerInfo, String> {
+    tauri::async_runtime::spawn_blocking(power::read)
+        .await
+        .map_err(|e| format!("读取电源任务失败：{e}"))?
+}
+
+#[tauri::command]
+async fn change_power_profile(profile: String) -> Result<power::PowerInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || power::change(profile))
+        .await
+        .map_err(|e| format!("切换电源模式任务失败：{e}"))?
+}
+
+#[tauri::command]
+async fn audio_info() -> Result<audio::AudioInfo, String> {
+    tauri::async_runtime::spawn_blocking(audio::read)
+        .await
+        .map_err(|e| format!("读取声音设备任务失败：{e}"))?
+}
+
+#[tauri::command]
+async fn display_info() -> Result<Vec<session::DisplayOutput>, String> {
+    tauri::async_runtime::spawn_blocking(session::displays)
+        .await
+        .map_err(|e| format!("读取显示器任务失败：{e}"))?
+}
+
+#[tauri::command]
+async fn system_info() -> Result<SystemInfo, String> {
+    tauri::async_runtime::spawn_blocking(read_system_info)
+        .await
+        .map_err(|error| format!("读取系统信息任务失败：{error}"))
+}
+
+fn read_system_info() -> SystemInfo {
     let session = format!(
         "{} / {}",
         std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".to_string()),
         std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "unknown".to_string())
     );
-    let compositor = output(&niri_bin(), &["--version"]).unwrap_or_else(|| "未知".to_string());
+    let (compositor, screen) = session::info();
 
     SystemInfo {
         hostname: hostname(),
@@ -123,7 +177,7 @@ fn system_info() -> SystemInfo {
         kernel: kernel(),
         session,
         compositor,
-        screen: screen(),
+        screen,
         input_method: current_input_method(),
         keyboard_layout: keyboard_layout(),
     }
@@ -149,15 +203,10 @@ fn set_input_method(method: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn logout() -> Result<(), String> {
-    let mut child = Command::new(niri_bin())
-        .args(["msg", "action", "quit", "--skip-confirmation"])
-        .spawn()
-        .map_err(|err| format!("无法注销: {err}"))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+async fn logout() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(session::logout)
+        .await
+        .map_err(|error| format!("注销任务失败：{error}"))?
 }
 
 fn appimport_bin() -> String {
@@ -408,23 +457,8 @@ fn update_app(id: String) -> Result<String, String> {
         .into_iter()
         .find(|app| app.id == id)
         .ok_or_else(|| format!("找不到应用: {id}"))?;
-    if app.kind != "iapp" {
-        return Err(format!("{} 不是 AppImage 集成应用，不能更新", app.name));
-    }
     if app.system {
-        let output = Command::new("pkexec")
-            .arg(appimport_bin())
-            .arg("--update")
-            .arg(&id)
-            .output()
-            .map_err(|err| format!("无法请求管理员权限: {err}"))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            return Err(if stderr.is_empty() { stdout } else { stderr });
-        }
-        clear_app_sandbox_policy(&id);
-        return Ok(format!("已更新系统应用 {}；已清除沙箱授权", app.name));
+        return Err(format!("{} 是系统自带应用，不能在此更新", app.name));
     }
     let updated = update_installed(&id, false)?;
     clear_app_sandbox_policy(&id);
@@ -457,23 +491,8 @@ fn uninstall_app(id: String) -> Result<String, String> {
         .into_iter()
         .find(|app| app.id == id)
         .ok_or_else(|| format!("找不到应用: {id}"))?;
-    if app.kind != "iapp" {
-        return Err(format!("{} 不是 AppImage 集成应用，不能卸载", app.name));
-    }
     if app.system {
-        let output = Command::new("pkexec")
-            .arg(appimport_bin())
-            .arg("--remove")
-            .arg(&id)
-            .output()
-            .map_err(|err| format!("无法请求管理员权限: {err}"))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            return Err(if stderr.is_empty() { stdout } else { stderr });
-        }
-        clear_app_sandbox_policy(&id);
-        return Ok(format!("已卸载系统应用 {}", app.name));
+        return Err(format!("{} 是系统自带应用，不能卸载", app.name));
     }
     remove_installed(&id)?;
     clear_app_sandbox_policy(&id);
@@ -626,6 +645,15 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             system_info,
+            display_info,
+            audio_info,
+            power_info,
+            network_info,
+            change_power_profile,
+            default_apps_info,
+            change_default_app,
+            change_audio,
+            storage_info,
             set_input_method,
             logout,
             installed_apps,

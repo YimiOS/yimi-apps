@@ -198,14 +198,19 @@ fn install_theme() {
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(include_str!("style.css"));
-    gtk::style_context_add_provider_for_display(
-        &display,
-        &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
-    libadwaita::StyleManager::default().set_color_scheme(libadwaita::ColorScheme::PreferDark);
+    let manager = libadwaita::StyleManager::default();
+    manager.set_color_scheme(libadwaita::ColorScheme::PreferDark);
+    let theme = |dark| {
+        if dark {
+            yimi_gtk::Theme::Dark
+        } else {
+            yimi_gtk::Theme::Light
+        }
+    };
+    let provider = yimi_gtk::ThemeProvider::new(&display, theme(manager.is_dark()));
+    manager.connect_dark_notify(move |manager| {
+        provider.set_theme(theme(manager.is_dark()));
+    });
 }
 
 /// GApplication id 必须是合法的反向域名；`yimi-terminal` 这类短名不能直接用。

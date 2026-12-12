@@ -1,3 +1,5 @@
+@import "../../../packages/theme/src/fonts.css";
+
 :root {
   color-scheme: dark;
 }
@@ -19,11 +21,7 @@ body {
   --semi-transition_duration-normal: 240ms;
 
   color: var(--semi-color-text-0);
-  font-family:
-    'Noto Sans CJK SC',
-    'Noto Sans',
-    system-ui,
-    sans-serif;
+  font-family: var(--yimi-font-sans);
   font-size: 13px;
   user-select: none;
   -webkit-user-select: none;

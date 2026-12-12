@@ -4,6 +4,7 @@
 //! 窗口只做外壳：标签栏、快捷键、配置应用与退出处理。
 
 use std::cell::{Cell, RefCell};
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -12,7 +13,7 @@ use yimi_appkit::adw;
 use yimi_appkit::adw::gio;
 use yimi_appkit::adw::gtk;
 use yimi_appkit::adw::prelude::*;
-use yimi_appkit::{ui, YimiApp};
+use yimi_appkit::{components, ui, YimiApp};
 
 use crate::window::TerminalWindow;
 
@@ -22,9 +23,79 @@ type OpenTab = Rc<dyn Fn(Option<PathBuf>, Option<Vec<String>>, Option<String>)>;
 
 /// 标签页的运行时状态：关闭标签前要知道里面的子进程是否还在。
 struct TabRuntime {
-    page: adw::TabPage,
+    page: components::CardTab,
+    shell_executable: Option<PathBuf>,
+    closed: Rc<Cell<bool>>,
+    close_pending: Rc<Cell<bool>>,
     running: Rc<Cell<bool>>,
     pid: Rc<Cell<Option<gtk::glib::Pid>>>,
+}
+
+impl TabRuntime {
+    /// A live login shell alone is not a job worth warning about.
+    fn needs_close_confirmation(&self) -> bool {
+        if !self.running.get() || self.closed.get() {
+            return false;
+        }
+        let Some(shell) = &self.shell_executable else {
+            // An explicit -e command is itself the job, even without children.
+            return true;
+        };
+        let Some(pid) = self.pid.get() else {
+            return false;
+        };
+        let Ok(terminal) = self.page.child.clone().downcast::<vte4::Terminal>() else {
+            return true;
+        };
+        let Some(pty) = terminal.pty() else {
+            return true;
+        };
+        // Job-control shells give foreground commands their own process group.
+        let foreground = unsafe { libc::tcgetpgrp(pty.fd().as_raw_fd()) };
+        if foreground <= 0 || foreground != pid.0 {
+            return true;
+        }
+        // exec can replace the shell without changing its PID/process group.
+        if std::fs::read_link(format!("/proc/{}/exe", pid.0))
+            .as_ref()
+            .ok()
+            != Some(shell)
+        {
+            return true;
+        }
+        // Also protect background/stopped jobs when the shell has the prompt.
+        std::fs::read_to_string(format!("/proc/{0}/task/{0}/children", pid.0))
+            .map(|children| !children.trim().is_empty())
+            .unwrap_or(true)
+    }
+
+    fn hangup(&self) {
+        if self.closed.replace(true) {
+            return;
+        }
+        if let Ok(terminal) = self.page.child.clone().downcast::<vte4::Terminal>() {
+            terminal.set_input_enabled(false);
+            if self.running.get() {
+                if let Some(pid) = self.pid.get() {
+                    hangup_process(&terminal, pid);
+                }
+            }
+        }
+    }
+}
+
+/// End the foreground job and shell without detaching a live PTY from VTE.
+fn hangup_process(terminal: &vte4::Terminal, pid: gtk::glib::Pid) {
+    // The child watcher owns/reaps this PID; callers use it only while running.
+    if let Some(pty) = terminal.pty() {
+        unsafe {
+            let foreground = libc::tcgetpgrp(pty.fd().as_raw_fd());
+            if foreground > 0 && foreground != libc::getpgrp() {
+                libc::kill(-foreground, libc::SIGHUP);
+            }
+            libc::kill(pid.0, libc::SIGHUP);
+        }
+    }
 }
 
 /// 命令行传入的启动参数。
@@ -47,31 +118,16 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
 
     let config = Rc::new(config);
     let font_scale = Rc::new(Cell::new(1.0f64));
-    let tabs = adw::TabView::new();
-    tabs.set_vexpand(true);
-    tabs.set_hexpand(true);
+    let tabs = components::CardTabs::new();
 
-    let tab_bar = adw::TabBar::new();
-    tab_bar.set_view(Some(&tabs));
-    tab_bar.set_autohide(false);
-    tab_bar.set_expand_tabs(false);
-    tab_bar.add_css_class("terminal-tabs");
-    window.add_top_bar(&tab_bar);
-
-    // 查找条：窗口级，作用于当前选中的标签。VTE 的搜索状态本来就是每个
-    // terminal 各自持有的，切换标签时把正则重新设到新标签上即可。
-    let search_entry = gtk::SearchEntry::new();
-    search_entry.set_placeholder_text(Some("在当前标签中查找"));
-    search_entry.set_width_chars(24);
-    let search_bar = gtk::SearchBar::builder().child(&search_entry).build();
-    search_bar.set_key_capture_widget(Some(window.window()));
+    let search = components::SearchToolbar::new("在当前标签中查找（正则表达式）");
+    let search_entry = search.entry.clone();
+    let search_bar = search.bar.clone();
+    // Deliberately do not capture ordinary terminal typing to open search.
     window.add_top_bar(&search_bar);
 
-    let new_button = gtk::Button::builder()
-        .icon_name("list-add-symbolic")
-        .tooltip_text("新建标签 (Ctrl+Shift+T)")
-        .build();
-    tab_bar.set_start_action_widget(Some(&new_button));
+    let new_button = tabs.add_button().clone();
+    new_button.set_tooltip_text(Some("新建标签 (Ctrl+Shift+T)"));
 
     let menu = gio::Menu::new();
     menu.append(Some("新建标签"), Some("win.new-tab"));
@@ -86,62 +142,43 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     menu.append(Some("重置字号"), Some("win.zoom-reset"));
     menu.append(Some("关于终端"), Some("win.about"));
     menu.append(Some("退出"), Some("win.quit"));
-    let menu_button = gtk::MenuButton::builder()
-        .icon_name("open-menu-symbolic")
-        .tooltip_text("菜单")
-        .menu_model(&menu)
-        .build();
-    tab_bar.set_end_action_widget(Some(&menu_button));
+    let menu_button = components::menu_button(&menu, "终端菜单");
+    tabs.widget()
+        .set_action_widget(&menu_button, gtk::PackType::Start);
+    menu_button.set_visible(true);
 
     // 每个标签的子进程是否还在运行，关闭标签时用来确认。
     let runtime: Rc<RefCell<Vec<TabRuntime>>> = Rc::new(RefCell::new(Vec::new()));
 
-    // 最后一个标签关闭时窗口关闭；只有 page_detached 才知道“已经空了”。
+    let close_state = install_window_close_guard(window.window(), tabs.widget(), &runtime);
+
+    // Stable content identity survives tab reorder.
     {
-        let window_weak = window.window().downgrade();
+        let window = window.window().downgrade();
         let runtime = runtime.clone();
-        tabs.connect_page_detached(move |tabs, page, _| {
-            runtime.borrow_mut().retain(|entry| entry.page != *page);
-            if tabs.n_pages() == 0 {
-                if let Some(window) = window_weak.upgrade() {
+        let close_state = close_state.clone();
+        tabs.widget().connect_page_removed(move |tabs, child, _| {
+            if let Some(entry) = runtime.borrow().iter().find(|e| e.page.child == *child) {
+                entry.hangup();
+            }
+            runtime.borrow_mut().retain(|e| e.page.child != *child);
+            if tabs.n_pages() == 0 && !close_state.approved.get() {
+                if let Some(window) = window.upgrade() {
                     window.close();
                 }
             }
         });
     }
-
-    // 关闭仍在运行命令的标签时先确认，避免误杀 ssh/vim。
     {
-        let window = window.window().clone();
-        let tabs_weak = tabs.downgrade();
+        let window = window.window().downgrade();
         let runtime = runtime.clone();
-        tabs.connect_close_page(move |_, page| {
-            let running = runtime
-                .borrow()
-                .iter()
-                .find(|entry| entry.page == *page)
-                .map(|entry| entry.running.get())
-                .unwrap_or(false);
-            if !running {
-                return gtk::glib::Propagation::Proceed;
-            }
-            let dialog = adw::AlertDialog::builder()
-                .heading("标签仍在运行")
-                .body("关闭标签会结束其中的进程。确定关闭？")
-                .build();
-            dialog.add_response("cancel", "取消");
-            dialog.add_response("close", "关闭");
-            dialog.set_default_response(Some("cancel"));
-            dialog.set_close_response("cancel");
-            let page = page.clone();
-            let tabs_weak = tabs_weak.clone();
-            dialog.connect_response(None, move |_, response| {
-                if let Some(tabs) = tabs_weak.upgrade() {
-                    tabs.close_page_finish(&page, response == "close");
+        tabs.widget().connect_switch_page(move |_, child, _| {
+            if let Some(window) = window.upgrade() {
+                if let Some(entry) = runtime.borrow().iter().find(|e| e.page.child == *child) {
+                    window.set_title(Some(entry.page.title.text().as_str()));
                 }
-            });
-            dialog.present(Some(&window));
-            gtk::glib::Propagation::Stop
+            }
+            child.grab_focus();
         });
     }
 
@@ -149,30 +186,33 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     {
         let tabs = tabs.clone();
         let search_bar = search_bar.clone();
-        search_entry.connect_search_changed(move |entry| {
+        let search = search.clone();
+        search_entry.connect_search_changed(move |_| {
             if !search_bar.is_search_mode() {
                 return;
             }
             if let Some(terminal) = selected_terminal(&tabs) {
-                apply_search(&terminal, entry.text().as_str());
+                update_search(&search, &terminal);
             }
         });
     }
 
     {
         let tabs = tabs.clone();
+        let search = search.clone();
         search_entry.connect_next_match(move |_| {
             if let Some(terminal) = selected_terminal(&tabs) {
-                terminal.search_find_next();
+                find_match(&search, &terminal, true);
             }
         });
     }
 
     {
         let tabs = tabs.clone();
+        let search = search.clone();
         search_entry.connect_previous_match(move |_| {
             if let Some(terminal) = selected_terminal(&tabs) {
-                terminal.search_find_previous();
+                find_match(&search, &terminal, false);
             }
         });
     }
@@ -180,27 +220,32 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     {
         let tabs = tabs.clone();
         let search_bar = search_bar.clone();
+        let search = search.clone();
         search_bar.connect_search_mode_enabled_notify(move |bar| {
             if bar.is_search_mode() {
+                if let Some(terminal) = selected_terminal(&tabs) {
+                    update_search(&search, &terminal);
+                }
                 return;
             }
             if let Some(terminal) = selected_terminal(&tabs) {
                 terminal.search_set_regex(None, 0);
+                terminal.grab_focus();
             }
+            search.set_feedback(None, false);
         });
     }
 
     {
         let tabs = tabs.clone();
         let search_bar = search_bar.clone();
-        let search_entry = search_entry.clone();
-        tabs.connect_selected_page_notify(move |tabs| {
+        let search = search.clone();
+        tabs.widget().connect_switch_page(move |_, child, _| {
             if !search_bar.is_search_mode() {
                 return;
             }
-            let text = search_entry.text();
-            if let Some(terminal) = selected_terminal(tabs) {
-                apply_search(&terminal, text.as_str());
+            if let Ok(terminal) = child.clone().downcast::<vte4::Terminal>() {
+                update_search(&search, &terminal);
             }
         });
     }
@@ -264,13 +309,18 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
 
     {
         let tabs = tabs.clone();
+        let runtime = runtime.clone();
+        let parent = window.window().downgrade();
         ui::add_window_action(
             window.window(),
             "close-tab",
             Some("<primary><shift>w"),
             move || {
-                if let Some(page) = tabs.selected_page() {
-                    tabs.close_page(&page);
+                if let (Some(child), Some(window)) = (
+                    tabs.widget().nth_page(tabs.widget().current_page()),
+                    parent.upgrade(),
+                ) {
+                    request_close(tabs.widget(), &child, &runtime, &window);
                 }
             },
         );
@@ -283,7 +333,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
             "next-tab",
             Some("<primary>Tab"),
             move || {
-                tabs.select_next_page();
+                cycle_tab(tabs.widget(), true);
             },
         );
     }
@@ -295,7 +345,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
             "prev-tab",
             Some("<primary><shift>Tab"),
             move || {
-                tabs.select_previous_page();
+                cycle_tab(tabs.widget(), false);
             },
         );
     }
@@ -405,19 +455,31 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
     }
 
     {
-        let quit_app = app.clone();
+        let parent = window.window().downgrade();
         ui::add_window_action(
             window.window(),
             "quit",
             Some("<primary><shift>q"),
-            move || quit_app.application().quit(),
+            move || {
+                if let Some(window) = parent.upgrade() {
+                    window.close();
+                }
+            },
         );
-        // appkit 默认 Ctrl+Q 退出；终端的 Ctrl+Q 要留给 XON/XOFF。
-        app.application()
-            .set_accels_for_action("app.quit", &["<primary><shift>q"]);
+        // Appkit's application action must use the guarded path too.
+        let application = app.application().downgrade();
+        ui::add_app_action(app.application(), "quit", None, move || {
+            if let Some(app) = application.upgrade() {
+                for window in app.windows() {
+                    window.close();
+                }
+            }
+        });
+        // Ctrl+Q belongs to terminal flow control.
+        app.application().set_accels_for_action("app.quit", &[]);
     }
 
-    window.set_content(&tabs);
+    window.set_content(tabs.widget());
     self::open_tab(
         &tabs,
         &config,
@@ -443,7 +505,7 @@ pub fn build(app: &YimiApp, config: TerminalConfig, options: &LaunchOptions) -> 
 
 #[allow(clippy::too_many_arguments)]
 fn open_tab(
-    tabs: &adw::TabView,
+    tabs: &components::CardTabs,
     config: &TerminalConfig,
     font_scale: f64,
     cwd: Option<&Path>,
@@ -453,6 +515,7 @@ fn open_tab(
     window: &gtk::ApplicationWindow,
 ) {
     let terminal = vte4::Terminal::new();
+    terminal.search_set_wrap_around(true);
     apply_config(&terminal, config, font_scale);
     if let Ok(regex) = vte4::Regex::for_match(URL_PATTERN, PCRE2_MULTILINE) {
         let tag = terminal.match_add_regex(&regex, 0);
@@ -466,12 +529,24 @@ fn open_tab(
     terminal.set_margin_start(padding);
     terminal.set_margin_end(padding);
 
-    let page = tabs.append(&terminal);
-    page.set_title(title.as_deref().unwrap_or("终端"));
+    let shell_executable = if command.is_none() {
+        config
+            .shell_argv()
+            .first()
+            .and_then(gtk::glib::find_program_in_path)
+            .and_then(|path| std::fs::canonicalize(path).ok())
+    } else {
+        None
+    };
+    let page = tabs.append(title.as_deref().unwrap_or("终端"), &terminal, true);
     let running = Rc::new(Cell::new(true));
+    let closed = Rc::new(Cell::new(false));
     let pid = Rc::new(Cell::new(None));
     runtime.borrow_mut().push(TabRuntime {
         page: page.clone(),
+        shell_executable,
+        closed: closed.clone(),
+        close_pending: Rc::new(Cell::new(false)),
         running: running.clone(),
         pid: pid.clone(),
     });
@@ -482,47 +557,59 @@ fn open_tab(
             }
         });
     }
-    page.set_tooltip("终端");
-    page.set_icon(Some(&gio::ThemedIcon::new("utilities-terminal")));
-    tabs.set_selected_page(&page);
+    tabs.select(&page);
+    window.set_title(Some(page.title.text().as_str()));
     terminal.grab_focus();
-
-    wire_title(&terminal, &page);
+    wire_title(&terminal, &page.title);
     install_link_gestures(&terminal);
     {
-        // 窗口标题跟随当前标签。
         let window = window.downgrade();
-        let tabs = tabs.downgrade();
-        page.connect_notify_local(Some("title"), move |page, _| {
-            let (Some(window), Some(tabs)) = (window.upgrade(), tabs.upgrade()) else {
-                return;
-            };
-            if tabs
-                .selected_page()
-                .is_some_and(|selected| selected == *page)
+        let tabs = tabs.widget().downgrade();
+        let child = page.child.downgrade();
+        page.title.connect_label_notify(move |title| {
+            title.set_tooltip_text(Some(title.text().as_str()));
+            if let (Some(window), Some(tabs), Some(child)) =
+                (window.upgrade(), tabs.upgrade(), child.upgrade())
             {
-                let title = page.title();
-                if !title.is_empty() {
-                    window.set_title(Some(title.as_str()));
+                if tabs.nth_page(tabs.current_page()).as_ref() == Some(&child) {
+                    window.set_title(Some(title.text().as_str()));
                 }
             }
         });
     }
-
     {
-        let page = page.downgrade();
-        let tabs = tabs.downgrade();
+        let tabs = tabs.widget().downgrade();
+        let child = page.child.downgrade();
+        let window = window.downgrade();
+        let runtime = Rc::downgrade(runtime);
+        page.close.connect_clicked(move |_| {
+            if let (Some(tabs), Some(child), Some(window)) =
+                (tabs.upgrade(), child.upgrade(), window.upgrade())
+            {
+                if let Some(runtime) = runtime.upgrade() {
+                    request_close(&tabs, &child, &runtime, &window);
+                }
+            }
+        });
+    }
+    {
+        let title = page.title.downgrade();
+        let child = page.child.downgrade();
+        let tabs = tabs.widget().downgrade();
         let keep_open = config.behavior.keep_open_on_exit;
+        let running = running.clone();
         terminal.connect_child_exited(move |terminal, status| {
             running.set(false);
             tracing::info!(status, "终端子进程退出");
             if keep_open {
                 terminal.set_input_enabled(false);
-                if let Some(page) = page.upgrade() {
-                    page.set_title(&format!("已退出（{status}）"));
+                if let Some(title) = title.upgrade() {
+                    title.set_text(&format!("已退出（{status}）"));
                 }
-            } else if let (Some(page), Some(tabs)) = (page.upgrade(), tabs.upgrade()) {
-                tabs.close_page(&page);
+            } else if let (Some(child), Some(tabs)) = (child.upgrade(), tabs.upgrade()) {
+                if let Some(index) = tabs.page_num(&child) {
+                    tabs.remove_page(Some(index));
+                }
             }
         });
     }
@@ -531,7 +618,143 @@ fn open_tab(
     // 没有显式 cwd（也没有 OSC 7）时，从用户主目录开始，而不是继承
     // yimi-terminal 进程自己的 cwd。
     let cwd = cwd.map(Path::to_path_buf).or_else(home_directory);
-    spawn_terminal(&terminal, &argv, cwd.as_deref(), pid);
+    spawn_terminal(&terminal, &argv, cwd.as_deref(), pid, running, closed);
+}
+
+fn cycle_tab(tabs: &gtk::Notebook, forward: bool) {
+    if let Some(current) = tabs.current_page() {
+        let count = tabs.n_pages();
+        let next = if forward {
+            (current + 1) % count
+        } else {
+            (current + count - 1) % count
+        };
+        tabs.set_current_page(Some(next));
+    }
+}
+
+/// Shared by the system titlebar and both quit actions.
+#[derive(Default)]
+struct WindowCloseState {
+    approved: Cell<bool>,
+    pending: RefCell<Option<adw::AlertDialog>>,
+}
+
+fn install_window_close_guard(
+    window: &gtk::ApplicationWindow,
+    tabs: &gtk::Notebook,
+    runtime: &Rc<RefCell<Vec<TabRuntime>>>,
+) -> Rc<WindowCloseState> {
+    let state = Rc::new(WindowCloseState::default());
+    let guard = state.clone();
+    let tabs = tabs.downgrade();
+    let runtime = runtime.clone();
+    window.connect_close_request(move |window| {
+        let running = runtime
+            .borrow()
+            .iter()
+            .filter(|e| e.needs_close_confirmation())
+            .count();
+        if guard.approved.get() || running == 0 {
+            guard.approved.set(true);
+            if let Some(dialog) = guard.pending.borrow_mut().take() {
+                gtk::glib::idle_add_local_once(move || dialog.force_close());
+            }
+            for entry in runtime.borrow().iter() {
+                entry.hangup();
+            }
+            if let Some(tabs) = tabs.upgrade() {
+                while tabs.n_pages() > 0 {
+                    tabs.remove_page(Some(0));
+                }
+            }
+            runtime.borrow_mut().clear();
+            return gtk::glib::Propagation::Proceed;
+        }
+        if guard.pending.borrow().is_some() {
+            return gtk::glib::Propagation::Stop;
+        }
+        let dialog = ui::destructive_confirmation(
+            "终端仍在运行",
+            &format!("有 {running} 个标签仍在运行进程。关闭窗口会结束所有标签中的进程。确定关闭？"),
+            "关闭终端",
+        );
+        let parent = window.downgrade();
+        let weak_guard = Rc::downgrade(&guard);
+        let tabs = tabs.clone();
+        dialog.connect_response(None, move |_, response| {
+            let Some(guard) = weak_guard.upgrade() else {
+                return;
+            };
+            guard.pending.borrow_mut().take();
+            if response == "confirm" {
+                guard.approved.set(true);
+                if let Some(window) = parent.upgrade() {
+                    window.close();
+                }
+            } else if let Some(tabs) = tabs.upgrade() {
+                if let Some(child) = tabs.nth_page(tabs.current_page()) {
+                    child.grab_focus();
+                }
+            }
+        });
+        *guard.pending.borrow_mut() = Some(dialog.clone());
+        dialog.present(Some(window));
+        gtk::glib::Propagation::Stop
+    });
+    state
+}
+
+fn request_close(
+    tabs: &gtk::Notebook,
+    child: &gtk::Widget,
+    runtime: &Rc<RefCell<Vec<TabRuntime>>>,
+    window: &gtk::ApplicationWindow,
+) {
+    let Some((needs_confirmation, pending)) = runtime
+        .borrow()
+        .iter()
+        .find(|e| e.page.child == *child)
+        .map(|e| (e.needs_close_confirmation(), e.close_pending.clone()))
+    else {
+        return;
+    };
+    if !needs_confirmation {
+        if let Some(entry) = runtime.borrow().iter().find(|e| e.page.child == *child) {
+            entry.hangup();
+        }
+        if let Some(index) = tabs.page_num(child) {
+            tabs.remove_page(Some(index));
+        }
+        return;
+    }
+    if pending.replace(true) {
+        return;
+    }
+    let dialog = ui::destructive_confirmation(
+        "标签仍在运行",
+        "关闭标签会结束其中的进程。确定关闭？",
+        "关闭",
+    );
+    let runtime = Rc::downgrade(runtime);
+    let tabs = tabs.downgrade();
+    let child = child.downgrade();
+    dialog.connect_response(None, move |_, response| {
+        pending.set(false);
+        if response == "confirm" {
+            if let (Some(tabs), Some(child)) = (tabs.upgrade(), child.upgrade()) {
+                if let Some(runtime) = runtime.upgrade() {
+                    if let Some(entry) = runtime.borrow().iter().find(|e| e.page.child == child) {
+                        entry.hangup();
+                    }
+                }
+                if let Some(index) = tabs.page_num(&child) {
+                    tabs.remove_page(Some(index));
+                }
+            }
+        }
+    });
+    dialog.present(Some(window));
 }
 
 fn home_directory() -> Option<PathBuf> {
@@ -546,8 +769,11 @@ fn spawn_terminal(
     argv: &[String],
     cwd: Option<&Path>,
     pid: Rc<Cell<Option<gtk::glib::Pid>>>,
+    running: Rc<Cell<bool>>,
+    closed: Rc<Cell<bool>>,
 ) {
     if argv.is_empty() {
+        running.set(false);
         terminal.feed("yimi-terminal: 空命令\r\n".as_bytes());
         return;
     }
@@ -570,9 +796,13 @@ fn spawn_terminal(
         move |result| match result {
             Ok(child_pid) => {
                 pid.set(Some(child_pid));
-                callback_terminal.watch_child(child_pid);
+                if closed.get() {
+                    hangup_process(&callback_terminal, child_pid);
+                }
+                // spawn_async already installs VTE's child watcher.
             }
             Err(error) => {
+                running.set(false);
                 tracing::error!(%error, "启动终端子进程失败");
                 callback_terminal.feed(
                     format!("\r\nyimi-terminal: 无法启动 {command_name}：{error}\r\n").as_bytes(),
@@ -592,25 +822,50 @@ fn terminal_environment() -> Vec<String> {
     environment
 }
 
-fn selected_terminal(tabs: &adw::TabView) -> Option<vte4::Terminal> {
-    tabs.selected_page()
-        .and_then(|page| page.child().downcast::<vte4::Terminal>().ok())
+fn selected_terminal(tabs: &components::CardTabs) -> Option<vte4::Terminal> {
+    tabs.widget()
+        .nth_page(tabs.widget().current_page())
+        .and_then(|child| child.downcast::<vte4::Terminal>().ok())
 }
 
 /// 把查找文本设成 VTE 的搜索正则；空文本清空搜索。
-fn apply_search(terminal: &vte4::Terminal, pattern: &str) {
-    if pattern.is_empty() {
+fn update_search(search: &components::SearchToolbar, terminal: &vte4::Terminal) {
+    let text = search.entry.text();
+    if text.is_empty() {
         terminal.search_set_regex(None, 0);
+        search.set_feedback(None, false);
         return;
     }
-    // VTE 的搜索正则走 PCRE2，0x8 是 PCRE2_CASELESS。
-    match vte4::Regex::for_search(pattern, 0x0000_0008) {
+    match vte4::Regex::for_search(text.as_str(), PCRE2_MULTILINE | 0x0000_0008) {
         Ok(regex) => {
             terminal.search_set_regex(Some(&regex), 0);
-            terminal.search_find_next();
+            search.set_feedback(None, false);
+            find_match(search, terminal, true);
         }
-        Err(_) => terminal.search_set_regex(None, 0),
+        Err(_) => {
+            terminal.search_set_regex(None, 0);
+            search.set_feedback(Some("正则表达式无效"), true);
+        }
     }
+}
+
+fn find_match(search: &components::SearchToolbar, terminal: &vte4::Terminal, forward: bool) {
+    if search.entry.text().is_empty() || search.entry.has_css_class("error") {
+        return;
+    }
+    let found = if forward {
+        terminal.search_find_next()
+    } else {
+        terminal.search_find_previous()
+    };
+    search.set_feedback(
+        if found {
+            None
+        } else {
+            Some("没有更多匹配")
+        },
+        false,
+    );
 }
 
 /// 按配置的列/行数估算初始窗口尺寸；字体度量还没就绪时回退默认值。
@@ -638,7 +893,7 @@ fn initial_size(terminal: &vte4::Terminal, config: &TerminalConfig) -> Option<(i
 }
 
 #[allow(deprecated)]
-fn wire_title(terminal: &vte4::Terminal, page: &adw::TabPage) {
+fn wire_title(terminal: &vte4::Terminal, page: &gtk::Label) {
     let page = page.downgrade();
     terminal.connect_window_title_changed(move |terminal| {
         let Some(page) = page.upgrade() else {
@@ -647,7 +902,7 @@ fn wire_title(terminal: &vte4::Terminal, page: &adw::TabPage) {
         if let Some(title) = terminal.window_title() {
             let title = title.trim();
             if !title.is_empty() {
-                page.set_title(title);
+                page.set_text(title);
             }
         }
     });
@@ -655,11 +910,11 @@ fn wire_title(terminal: &vte4::Terminal, page: &adw::TabPage) {
 
 #[allow(deprecated)]
 fn current_directory(
-    tabs: &adw::TabView,
+    tabs: &components::CardTabs,
     runtime: &Rc<RefCell<Vec<TabRuntime>>>,
 ) -> Option<PathBuf> {
-    let page = tabs.selected_page()?;
-    let terminal = page.child().downcast::<vte4::Terminal>().ok()?;
+    let child = tabs.widget().nth_page(tabs.widget().current_page())?;
+    let terminal = child.clone().downcast::<vte4::Terminal>().ok()?;
     if let Some(uri) = terminal.current_directory_uri() {
         if let Some(path) = gio::File::for_uri(uri.as_str()).path() {
             return Some(path);
@@ -669,7 +924,7 @@ fn current_directory(
     let pid = runtime
         .borrow()
         .iter()
-        .find(|entry| entry.page == page)
+        .find(|entry| entry.page.child == child)
         .and_then(|entry| entry.pid.get())?;
     std::fs::read_link(format!("/proc/{}/cwd", pid.0)).ok()
 }
@@ -887,6 +1142,548 @@ fn parse_color(value: &str) -> Option<gtk::gdk::RGBA> {
 #[cfg(test)]
 mod tests {
     use super::clean_url;
+
+    /// Real VTE + shared controls, isolated settings, no interactive shell.
+    #[test]
+    #[ignore = "requires a desktop display; run with GSK_RENDERER=cairo and GSETTINGS_BACKEND=memory"]
+    fn terminal_component_flow() {
+        use super::*;
+        fn settle() {
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(400);
+            while std::time::Instant::now() < until {
+                let context = gtk::glib::MainContext::default();
+                while context.pending() {
+                    context.iteration(false);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        fn descendants(widget: &gtk::Widget, all: &mut Vec<gtk::Widget>) {
+            all.push(widget.clone());
+            let mut child = widget.first_child();
+            while let Some(current) = child {
+                descendants(&current, all);
+                child = current.next_sibling();
+            }
+        }
+        adw::init().unwrap();
+        let app = YimiApp::new_non_unique("yimi-terminal-component-check", "终端组件检查");
+        app.application()
+            .register(None::<&gio::Cancellable>)
+            .unwrap();
+        let display = gtk::gdk::Display::default().unwrap();
+        let theme = components::ThemeProvider::new(&display, components::Theme::Dark);
+        let mut config = TerminalConfig::default();
+        config.behavior.keep_open_on_exit = true;
+        let options = LaunchOptions {
+            command: vec![
+                "/usr/bin/printf".into(),
+                "Yimi terminal component check\n色 组 态 与\n".into(),
+            ],
+            ..Default::default()
+        };
+        let window = build(&app, config, &options);
+        settle();
+        let mut widgets = Vec::new();
+        descendants(window.window().upcast_ref(), &mut widgets);
+        let bar = widgets
+            .iter()
+            .find_map(|w| w.clone().downcast::<gtk::SearchBar>().ok())
+            .unwrap();
+        let entry = widgets
+            .iter()
+            .find_map(|w| w.clone().downcast::<gtk::SearchEntry>().ok())
+            .unwrap();
+        let tabs = widgets
+            .iter()
+            .find_map(|w| w.clone().downcast::<gtk::Notebook>().ok())
+            .unwrap();
+        let terminal = tabs
+            .nth_page(tabs.current_page())
+            .unwrap()
+            .downcast::<vte4::Terminal>()
+            .unwrap();
+        assert!(widgets.iter().any(|w| w.has_css_class("yimi-card-tabs")));
+        gtk::prelude::WidgetExt::activate_action(window.window(), "win.find", None).unwrap();
+        settle();
+        assert!(bar.is_search_mode());
+        entry.set_text("[");
+        entry.emit_by_name::<()>("search-changed", &[]);
+        assert!(entry.has_css_class("error"));
+        entry.set_text("Yimi");
+        entry.emit_by_name::<()>("search-changed", &[]);
+        assert!(!entry.has_css_class("error"));
+        assert!(terminal.search_get_regex().is_some());
+        assert!(!widgets
+            .iter()
+            .filter_map(|w| w.clone().downcast::<gtk::Label>().ok())
+            .any(|l| l.is_visible() && l.text() == "没有更多匹配"));
+        for name in ["上一处", "下一处"] {
+            let button = widgets
+                .iter()
+                .filter_map(|w| w.clone().downcast::<gtk::Button>().ok())
+                .find(|b| b.tooltip_text().is_some_and(|t| t.starts_with(name)))
+                .unwrap();
+            button.emit_clicked();
+        }
+        let dialog = ui::destructive_confirmation("关闭标签", "测试", "关闭");
+        assert_eq!(dialog.default_response().as_deref(), Some("cancel"));
+        assert_eq!(dialog.close_response().as_str(), "cancel");
+        assert_eq!(
+            dialog.response_appearance("confirm"),
+            adw::ResponseAppearance::Destructive
+        );
+        let menu = widgets
+            .iter()
+            .find_map(|w| w.clone().downcast::<gtk::MenuButton>().ok())
+            .unwrap();
+        for (name, mode) in [
+            ("dark", components::Theme::Dark),
+            ("light", components::Theme::Light),
+        ] {
+            theme.set_theme(mode);
+            menu.popup();
+            settle();
+            if let Some(directory) = std::env::var_os("YIMI_TERMINAL_CAPTURE_DIR") {
+                let directory = std::path::PathBuf::from(directory);
+                std::fs::create_dir_all(&directory).unwrap();
+                let paintable = gtk::WidgetPaintable::new(Some(window.window()));
+                let snapshot = gtk::Snapshot::new();
+                paintable.snapshot(
+                    &snapshot,
+                    window.window().width() as f64,
+                    window.window().height() as f64,
+                );
+                let node = snapshot.to_node().unwrap();
+                window
+                    .window()
+                    .renderer()
+                    .unwrap()
+                    .render_texture(&node, None)
+                    .save_to_png(directory.join(format!("terminal-{name}.png")))
+                    .unwrap();
+            }
+            if let Some(popover) = menu.popover() {
+                assert!(popover.is_visible());
+                if let Some(directory) = std::env::var_os("YIMI_TERMINAL_CAPTURE_DIR") {
+                    let paintable = gtk::WidgetPaintable::new(Some(&popover));
+                    let snapshot = gtk::Snapshot::new();
+                    paintable.snapshot(&snapshot, popover.width() as f64, popover.height() as f64);
+                    let node = snapshot.to_node().unwrap();
+                    window
+                        .window()
+                        .renderer()
+                        .unwrap()
+                        .render_texture(&node, None)
+                        .save_to_png(
+                            std::path::PathBuf::from(directory).join(format!("menu-{name}.png")),
+                        )
+                        .unwrap();
+                }
+            }
+            menu.popdown();
+        }
+        let close = widgets
+            .iter()
+            .filter_map(|w| w.clone().downcast::<gtk::Button>().ok())
+            .find(|b| b.tooltip_text().is_some_and(|t| t.starts_with("关闭查找")))
+            .unwrap();
+        close.emit_clicked();
+        assert!(!bar.is_search_mode());
+        assert!(terminal.search_get_regex().is_none());
+        let cards = components::CardTabs::new();
+        let runtime = Rc::new(RefCell::new(Vec::new()));
+        let mut cfg = TerminalConfig::default();
+        cfg.behavior.keep_open_on_exit = true;
+        for title in ["第一页", "第二页", "第三页"] {
+            open_tab(
+                &cards,
+                &cfg,
+                1.0,
+                None,
+                Some(vec!["/usr/bin/printf".into(), title.into()]),
+                Some(title.into()),
+                &runtime,
+                window.window(),
+            );
+        }
+        settle();
+        assert_eq!(cards.widget().n_pages(), 3);
+        assert!(runtime.borrow().iter().all(|e| !e.running.get()));
+        let first = runtime.borrow()[0].page.clone();
+        let second = runtime.borrow()[1].page.clone();
+        let third = runtime.borrow()[2].page.clone();
+        cards.select(&second);
+        assert_eq!(
+            selected_terminal(&cards).unwrap().upcast::<gtk::Widget>(),
+            second.child
+        );
+        cycle_tab(cards.widget(), true);
+        assert_eq!(cards.widget().current_page(), Some(2));
+        cycle_tab(cards.widget(), true);
+        assert_eq!(cards.widget().current_page(), Some(0));
+        cycle_tab(cards.widget(), false);
+        assert_eq!(cards.widget().current_page(), Some(2));
+        cards.widget().reorder_child(&first.child, Some(2));
+        first.close.emit_clicked();
+        assert_eq!(cards.widget().n_pages(), 2);
+        assert!(cards.widget().page_num(&second.child).is_some());
+        assert!(cards.widget().page_num(&third.child).is_some());
+        first.close.emit_clicked();
+        assert_eq!(cards.widget().n_pages(), 2);
+        cfg.behavior.keep_open_on_exit = false;
+        open_tab(
+            &cards,
+            &cfg,
+            1.0,
+            None,
+            Some(vec!["/usr/bin/printf".into(), "done".into()]),
+            None,
+            &runtime,
+            window.window(),
+        );
+        cards.select(&second);
+        settle();
+        assert_eq!(cards.widget().n_pages(), 2);
+        assert_eq!(
+            cards.widget().nth_page(cards.widget().current_page()),
+            Some(second.child)
+        );
+        // Real PTYs verify cancellation preserves the session and confirmation
+        // releases it even while this test keeps strong widget references.
+        let close_window = TerminalWindow::new(&app, "关闭回归");
+        let live_tabs = components::CardTabs::new();
+        close_window.set_content(live_tabs.widget());
+        let live_runtime = Rc::new(RefCell::new(Vec::new()));
+        let close_state =
+            install_window_close_guard(close_window.window(), live_tabs.widget(), &live_runtime);
+        let cfg = TerminalConfig::default();
+        for _ in 0..2 {
+            open_tab(
+                &live_tabs,
+                &cfg,
+                1.0,
+                None,
+                Some(vec!["/bin/cat".into()]),
+                None,
+                &live_runtime,
+                close_window.window(),
+            );
+        }
+        close_window.present();
+        settle();
+        let children: Vec<_> = live_runtime
+            .borrow()
+            .iter()
+            .map(|e| {
+                (
+                    e.page.child.clone().downcast::<vte4::Terminal>().unwrap(),
+                    e.pid.get().unwrap(),
+                    e.running.clone(),
+                )
+            })
+            .collect();
+        close_window.window().close();
+        settle();
+        let pending = close_state.pending.borrow().clone().unwrap();
+        assert_eq!(pending.default_response().as_deref(), Some("cancel"));
+        assert!(pending.body().contains("2 个标签"));
+        close_window.window().close();
+        assert_eq!(close_state.pending.borrow().as_ref(), Some(&pending));
+        fn respond(dialog: &adw::AlertDialog, label: &str) {
+            let mut widgets = Vec::new();
+            descendants(dialog.upcast_ref(), &mut widgets);
+            let button = widgets
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Button>().ok())
+                .find(|b| b.label().as_deref() == Some(label))
+                .expect("response button");
+            button.emit_clicked();
+            settle();
+        }
+        respond(&pending, "取消");
+        assert!(close_state.pending.borrow().is_none());
+        assert!(!close_state.approved.get());
+        assert_eq!(live_tabs.widget().n_pages(), 2);
+        assert!(close_window.window().is_visible());
+        assert!(children
+            .iter()
+            .all(|(t, _, running)| t.pty().is_some() && running.get()));
+        // A child exits while the window confirmation is open.
+        close_window.window().close();
+        settle();
+        let pending = close_state.pending.borrow().clone().unwrap();
+        children[0].0.feed_child(&[4]);
+        settle();
+        assert!(!children[0].2.get());
+        assert_eq!(live_tabs.widget().n_pages(), 1);
+        respond(&pending, "关闭终端");
+        assert!(close_state.approved.get());
+        assert!(live_runtime.borrow().is_empty());
+        assert_eq!(live_tabs.widget().n_pages(), 0);
+        assert!(!close_window.window().is_visible());
+        assert!(children.iter().all(|(t, _, _)| !t.is_input_enabled()));
+        // Session hangup is asynchronous; wait at most two seconds for VTE to reap.
+        for _ in 0..5 {
+            if children
+                .iter()
+                .all(|(_, pid, _)| !std::path::Path::new(&format!("/proc/{}", pid.0)).exists())
+            {
+                break;
+            }
+            settle();
+        }
+        assert!(children
+            .iter()
+            .all(|(_, pid, _)| !std::path::Path::new(&format!("/proc/{}", pid.0)).exists()));
+        // Exercise the actual window and application actions, not only helpers.
+        fn current_dialog(window: &gtk::ApplicationWindow) -> adw::AlertDialog {
+            let mut widgets = Vec::new();
+            descendants(window.upcast_ref(), &mut widgets);
+            for root in gtk::Window::list_toplevels() {
+                if let Some(top) = root.downcast_ref::<gtk::Window>() {
+                    if top.transient_for().as_ref() == Some(window.upcast_ref()) {
+                        descendants(&root, &mut widgets);
+                    }
+                }
+            }
+            widgets
+                .into_iter()
+                .filter_map(|w| w.downcast::<adw::AlertDialog>().ok())
+                .find(|d| d.is_visible())
+                .expect("visible close confirmation")
+        }
+        let live_options = LaunchOptions {
+            command: vec!["/bin/cat".into()],
+            ..Default::default()
+        };
+        let action_window = build(&app, TerminalConfig::default(), &live_options);
+        settle();
+        let mut action_widgets = Vec::new();
+        descendants(action_window.window().upcast_ref(), &mut action_widgets);
+        let action_terminal = action_widgets
+            .into_iter()
+            .find_map(|w| w.downcast::<vte4::Terminal>().ok())
+            .unwrap();
+        gtk::prelude::WidgetExt::activate_action(action_window.window(), "win.quit", None).unwrap();
+        settle();
+        respond(&current_dialog(action_window.window()), "取消");
+        assert!(action_window.window().is_visible());
+        assert!(action_terminal.is_input_enabled());
+        app.application().activate_action("quit", None);
+        settle();
+        respond(&current_dialog(action_window.window()), "取消");
+        assert!(action_window.window().is_visible());
+        assert!(app.application().accels_for_action("app.quit").is_empty());
+        assert!(app
+            .application()
+            .accels_for_action("win.quit")
+            .iter()
+            .any(|s| gtk::accelerator_parse(s.as_str())
+                == gtk::accelerator_parse("<primary><shift>q")));
+        // Last child exiting while a dialog is open must also close cleanly.
+        action_window.window().close();
+        settle();
+        action_terminal.feed_child(&[4]);
+        settle();
+        assert!(!action_window.window().is_visible());
+
+        let confirmed_window = build(&app, TerminalConfig::default(), &live_options);
+        settle();
+        app.application().activate_action("quit", None);
+        settle();
+        respond(&current_dialog(confirmed_window.window()), "关闭终端");
+        assert!(!confirmed_window.window().is_visible());
+        // Closing during asynchronous spawn must hang up the eventual child.
+        let early_window = TerminalWindow::new(&app, "启动期间关闭");
+        let early_tabs = components::CardTabs::new();
+        early_window.set_content(early_tabs.widget());
+        let early_runtime = Rc::new(RefCell::new(Vec::new()));
+        let early_state =
+            install_window_close_guard(early_window.window(), early_tabs.widget(), &early_runtime);
+        open_tab(
+            &early_tabs,
+            &TerminalConfig::default(),
+            1.0,
+            None,
+            Some(vec!["/bin/cat".into()]),
+            None,
+            &early_runtime,
+            early_window.window(),
+        );
+        let early_pid = early_runtime.borrow()[0].pid.clone();
+        let early_running = early_runtime.borrow()[0].running.clone();
+        assert!(early_pid.get().is_none());
+        early_window.present();
+        early_window.window().close();
+        let pending = early_state.pending.borrow().clone().unwrap();
+        respond(&pending, "关闭终端");
+        for _ in 0..5 {
+            if !early_running.get() {
+                break;
+            }
+            settle();
+        }
+        assert!(!early_window.window().is_visible());
+        assert!(early_runtime.borrow().is_empty());
+        assert!(!early_running.get());
+        if let Some(pid) = early_pid.get() {
+            assert!(!std::path::Path::new(&format!("/proc/{}", pid.0)).exists());
+        }
+
+        // A failed spawn has no running child and must not ask to terminate one.
+        let failed_options = LaunchOptions {
+            command: vec!["/definitely/not/a/yimi-test-command".into()],
+            ..Default::default()
+        };
+        let failed_window = build(&app, TerminalConfig::default(), &failed_options);
+        settle();
+        assert!(failed_window.window().is_visible());
+        gtk::prelude::WidgetExt::activate_action(failed_window.window(), "win.quit", None).unwrap();
+        settle();
+        assert!(!failed_window.window().is_visible());
+        // Controlled interactive bash: do not read rc/inputrc or save user history.
+        fn open_test_shell(
+            tabs: &components::CardTabs,
+            runtime: &Rc<RefCell<Vec<TabRuntime>>>,
+            window: &gtk::ApplicationWindow,
+        ) -> components::CardTab {
+            open_tab(
+                tabs,
+                &TerminalConfig::default(),
+                1.0,
+                None,
+                Some(vec![
+                    "/usr/bin/env".into(),
+                    "HISTFILE=/dev/null".into(),
+                    "INPUTRC=/dev/null".into(),
+                    "/bin/bash".into(),
+                    "--noprofile".into(),
+                    "--norc".into(),
+                    "-i".into(),
+                ]),
+                None,
+                runtime,
+                window,
+            );
+            let mut entries = runtime.borrow_mut();
+            let entry = entries.last_mut().unwrap();
+            // The test supplies shell flags explicitly; mark the same shell
+            // identity production obtains from config for default-shell tabs.
+            entry.shell_executable = Some(std::fs::canonicalize("/bin/bash").unwrap());
+            entry.page.clone()
+        }
+        fn wait_for(mut predicate: impl FnMut() -> bool) {
+            for _ in 0..10 {
+                if predicate() {
+                    return;
+                }
+                settle();
+            }
+            assert!(predicate(), "timed out waiting for shell job state");
+        }
+        let idle_window = TerminalWindow::new(&app, "空闲 shell 关闭");
+        let idle_tabs = components::CardTabs::new();
+        let idle_runtime = Rc::new(RefCell::new(Vec::new()));
+        idle_window.set_content(idle_tabs.widget());
+        let idle_guard =
+            install_window_close_guard(idle_window.window(), idle_tabs.widget(), &idle_runtime);
+        let idle_a = open_test_shell(&idle_tabs, &idle_runtime, idle_window.window());
+        open_test_shell(&idle_tabs, &idle_runtime, idle_window.window());
+        idle_window.present();
+        settle();
+        wait_for(|| {
+            idle_runtime
+                .borrow()
+                .iter()
+                .all(|e| e.pid.get().is_some() && !e.needs_close_confirmation())
+        });
+        let idle_pids: Vec<_> = idle_runtime
+            .borrow()
+            .iter()
+            .map(|e| e.pid.get().unwrap())
+            .collect();
+        idle_a.close.emit_clicked();
+        assert_eq!(
+            idle_tabs.widget().n_pages(),
+            1,
+            "idle shell tab closes without a dialog"
+        );
+        assert!(idle_guard.pending.borrow().is_none());
+        idle_window.window().close();
+        assert!(idle_guard.pending.borrow().is_none());
+        assert!(idle_guard.approved.get());
+        assert!(!idle_window.window().is_visible());
+        wait_for(|| {
+            idle_pids
+                .iter()
+                .all(|pid| !std::path::Path::new(&format!("/proc/{}", pid.0)).exists())
+        });
+
+        let jobs_window = TerminalWindow::new(&app, "shell 任务关闭");
+        let job_tabs = components::CardTabs::new();
+        let job_runtime = Rc::new(RefCell::new(Vec::new()));
+        jobs_window.set_content(job_tabs.widget());
+        let jobs_guard =
+            install_window_close_guard(jobs_window.window(), job_tabs.widget(), &job_runtime);
+        open_test_shell(&job_tabs, &job_runtime, jobs_window.window());
+        let job_page = open_test_shell(&job_tabs, &job_runtime, jobs_window.window());
+        jobs_window.present();
+        settle();
+        wait_for(|| {
+            job_runtime
+                .borrow()
+                .iter()
+                .all(|e| e.pid.get().is_some() && !e.needs_close_confirmation())
+        });
+        let job_terminal = job_page.child.clone().downcast::<vte4::Terminal>().unwrap();
+        job_terminal.feed_child(
+            b"/bin/sleep 30
+",
+        );
+        wait_for(|| job_runtime.borrow()[1].needs_close_confirmation());
+        jobs_window.window().close();
+        settle();
+        let pending = jobs_guard.pending.borrow().clone().unwrap();
+        assert!(
+            pending.body().contains("1 个标签"),
+            "idle shell is excluded from the warning count"
+        );
+        respond(&pending, "取消");
+        assert!(jobs_window.window().is_visible());
+        job_terminal.feed_child(&[3]);
+        wait_for(|| !job_runtime.borrow()[1].needs_close_confirmation());
+        // Background work must still be protected even with an idle prompt.
+        job_terminal.feed_child(
+            b"/bin/sleep 30 &
+",
+        );
+        wait_for(|| job_runtime.borrow()[1].needs_close_confirmation());
+        job_page.close.emit_clicked();
+        settle();
+        respond(&current_dialog(jobs_window.window()), "取消");
+        assert_eq!(job_tabs.widget().n_pages(), 2);
+        job_terminal.feed_child(
+            b"kill -KILL $(jobs -p)
+",
+        );
+        wait_for(|| !job_runtime.borrow()[1].needs_close_confirmation());
+        // exec keeps the PID and pgrp, so executable identity must detect it.
+        job_terminal.feed_child(
+            b"exec /bin/cat
+",
+        );
+        wait_for(|| job_runtime.borrow()[1].needs_close_confirmation());
+        job_page.close.emit_clicked();
+        settle();
+        respond(&current_dialog(jobs_window.window()), "关闭");
+        assert_eq!(job_tabs.widget().n_pages(), 1);
+        jobs_window.window().close();
+        assert!(jobs_guard.pending.borrow().is_none());
+        assert!(!jobs_window.window().is_visible());
+        window.window().close();
+        settle();
+    }
 
     #[test]
     fn trims_trailing_punctuation() {

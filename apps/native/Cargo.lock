@@ -1488,6 +1488,7 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "yimi-gtk",
  "yimi-platform",
 ]
 
@@ -1539,6 +1540,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "yimi-gtk"
+version = "0.1.0"
+source = "git+ssh://git@github.com/YimiOS/yimi-shell.git?rev=97d660018cac5b2648df7a12b5e58f7c6dfc3549#97d660018cac5b2648df7a12b5e58f7c6dfc3549"
+dependencies = [
+ "gtk4",
+]
+
+[[package]]
 name = "yimi-platform"
 version = "0.1.0"
 dependencies = [
@@ -1562,6 +1571,7 @@ dependencies = [
 name = "yimi-terminal"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "serde",
  "toml",
  "tracing",

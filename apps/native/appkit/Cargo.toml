@@ -1,6 +1,6 @@
 [package]
 name = "yimi-appkit"
-description = "Yimi 原生 GTK4 应用骨架：YimiApp/YimiWindow、Semi 近值主题、配置、日志、通用 UI"
+description = "Yimi 原生 GTK4 应用骨架：YimiApp/YimiWindow、TDesign GTK 主题、配置、日志、通用 UI"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -22,3 +22,4 @@ toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 yimi-platform = { path = "../../../crates/platform" }
+yimi-gtk = { git = "ssh://git@github.com/YimiOS/yimi-shell.git", rev = "97d660018cac5b2648df7a12b5e58f7c6dfc3549" }

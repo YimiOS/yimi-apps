@@ -17,6 +17,9 @@ import {
 } from 'tdesign-react'
 import {
   AppIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  HardDriveIcon,
   DesktopIcon,
   InfoCircleIcon,
   KeyboardIcon,
@@ -26,17 +29,32 @@ import {
   SearchIcon,
   SecuredIcon,
   SettingIcon,
+  SoundIcon,
+  InternetIcon,
 } from 'tdesign-icons-react'
 import { useCallback, useEffect, useState } from 'react'
 import './styles.css'
+import { StorageSettings } from './StorageSettings'
+import { DisplaySettings } from './DisplaySettings'
+import { AudioSettings } from './AudioSettings'
+import { DefaultAppsSettings } from './DefaultAppsSettings'
+import { PowerSettings } from './PowerSettings'
+import { NetworkSettings } from './NetworkSettings'
 
+// macOS-inspired hierarchy; only implemented categories are shown.
 const sections = [
-  { id: 'appearance', label: '外观', description: '调整设置应用的主题与显示风格', icon: PaletteIcon, group: '偏好设置' },
-  { id: 'ime', label: '键盘与输入法', description: '管理输入法与中英文切换', icon: KeyboardIcon, group: '偏好设置' },
-  { id: 'apps', label: '应用管理', description: '安装、更新和管理应用权限', icon: AppIcon, group: '系统' },
-  { id: 'security', label: '安全与隐私', description: '管理应用更新的可信签名密钥', icon: SecuredIcon, group: '系统' },
-  { id: 'session', label: '会话', description: '查看当前桌面会话与登录选项', icon: PoweroffIcon, group: '系统' },
-  { id: 'about', label: '关于本机', description: '查看设备信息与系统运行环境', icon: InfoCircleIcon, group: '系统' },
+  { id: 'network', label: '网络', description: '查看有线、无线网络及当前连接信息', icon: InternetIcon, group: '网络与连接' },
+  { id: 'general', label: '通用', description: '管理系统存储空间与通用选项', icon: SettingIcon, group: '系统与外观' },
+  { id: 'appearance', label: '外观', description: '调整设置应用的主题与显示风格', icon: PaletteIcon, group: '系统与外观' },
+  { id: 'security', label: '隐私与安全性', description: '管理应用更新的可信签名密钥', icon: SecuredIcon, group: '系统与外观' },
+  { id: 'display', label: '显示器', description: '查看显示器的尺寸、缩放、方向与桌面位置', icon: DesktopIcon, group: '硬件' },
+  { id: 'audio', label: '声音', description: '查看输出与输入设备、音量及静音状态', icon: SoundIcon, group: '硬件' },
+  { id: 'power', label: '电源', description: '查看供电、电池状态并选择电源模式', icon: PoweroffIcon, group: '硬件' },
+  { id: 'ime', label: '键盘与输入法', description: '管理输入法与中英文切换', icon: KeyboardIcon, group: '硬件' },
+  { id: 'apps', label: '应用管理', description: '安装、更新和管理应用权限', icon: AppIcon, group: '应用与会话' },
+  { id: 'defaults', label: '默认应用', description: '选择网页、邮件和常见文件的默认打开程序', icon: AppIcon, group: '应用与会话' },
+  { id: 'session', label: '会话', description: '查看当前桌面会话与登录选项', icon: PoweroffIcon, group: '应用与会话' },
+  { id: 'about', label: '关于本机', description: '查看设备信息与系统运行环境', icon: InfoCircleIcon, group: '应用与会话' },
 ] as const
 
 type SectionId = (typeof sections)[number]['id']
@@ -335,7 +353,7 @@ function InstalledAppRow({
               恢复沙箱
             </Button>
           ))}
-        {app.kind === 'iapp' && app.update_url && (
+        {!app.system && app.update_url && (
           <Button
             size="small"
             loading={updateBusy}
@@ -345,7 +363,7 @@ function InstalledAppRow({
             检查更新
           </Button>
         )}
-        {app.kind === 'iapp' &&
+        {!app.system &&
           update?.available &&
           update.download_url &&
           update.sha256 &&
@@ -364,7 +382,7 @@ function InstalledAppRow({
               </Button>
             </Popconfirm>
           )}
-        {app.kind === 'iapp' && app.source_path && (
+        {!app.system && app.source_path && (
           <Button
             size="small"
             disabled={busy || updateBusy || sandboxBusy}
@@ -373,13 +391,9 @@ function InstalledAppRow({
             重新导入
           </Button>
         )}
-        {app.kind === 'iapp' && (
+        {!app.system && (
           <Popconfirm
-            content={
-              app.system
-                ? '系统级应用卸载需要管理员权限，会删除整个 .iapp 目录。确定？'
-                : '会删除整个 .iapp 目录，确定卸载？'
-            }
+            content="会删除整个应用包目录，确定卸载？"
             onConfirm={() => onRemove(app)}
           >
             <Button
@@ -397,8 +411,27 @@ function InstalledAppRow({
 }
 
 export function App() {
-  const [activeSection, setActiveSection] = useState<SectionId>('about')
+  const [activeSection, setActiveSection] = useState<SectionId>('general')
+  const [networkRevision, setNetworkRevision] = useState(0)
+  const [networkLoading, setNetworkLoading] = useState(false)
+  const [powerRevision, setPowerRevision] = useState(0)
+  const [powerLoading, setPowerLoading] = useState(false)
+  const [defaultsRevision, setDefaultsRevision] = useState(0)
+  const [defaultsLoading, setDefaultsLoading] = useState(false)
+  const [audioRevision, setAudioRevision] = useState(0)
+  const [audioLoading, setAudioLoading] = useState(false)
+  const [displayRevision, setDisplayRevision] = useState(0)
+  const [displayLoading, setDisplayLoading] = useState(false)
   const [search, setSearch] = useState('')
+  const [generalPage, setGeneralPage] = useState<'overview' | 'storage'>('overview')
+  const [storageRevision, setStorageRevision] = useState(0)
+  const [storageLoading, setStorageLoading] = useState(false)
+  const isStoragePage = activeSection === 'general' && generalPage === 'storage'
+  const openStorage = () => {
+    setStorageLoading(true)
+    setStorageRevision((value) => value + 1)
+    setGeneralPage('storage')
+  }
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem('yimi.settings.theme')
     return saved === 'light' || saved === 'dark' ? saved : 'system'
@@ -918,7 +951,7 @@ export function App() {
   }
 
   const hasUpdatableApps = apps.some(
-    (app) => app.kind === 'iapp' && app.update_url.trim() !== '',
+    (app) => !app.system && app.update_url.trim() !== '',
   )
   const cachedAvailable =
     updateStatus?.results.filter((result) => result.update?.available).length ??
@@ -950,9 +983,12 @@ export function App() {
             className="settings__menu"
             width="100%"
             value={activeSection}
-            onChange={(value) => setActiveSection(value as SectionId)}
+            onChange={(value) => {
+              setActiveSection(value as SectionId)
+              if (value === 'general') setGeneralPage('overview')
+            }}
           >
-            {['偏好设置', '系统'].map((group) => {
+            {['网络与连接', '系统与外观', '硬件', '应用与会话'].map((group) => {
               const entries = visibleSections.filter((section) => section.group === group)
               return entries.length > 0 ? (
                 <Menu.MenuGroup key={group} title={group}>
@@ -981,15 +1017,42 @@ export function App() {
       <main className="settings__main">
         <header className="settings__header">
           <div>
-            <h2 className="settings__title">{currentSection.label}</h2>
-            <p className="settings__description">{currentSection.description}</p>
+            {isStoragePage && (
+              <button className="settings__back" type="button" onClick={() => setGeneralPage('overview')}>
+                <ChevronLeftIcon /> 通用
+              </button>
+            )}
+            <h2 className="settings__title">{isStoragePage ? '存储空间' : currentSection.label}</h2>
+            <p className="settings__description">{isStoragePage ? '查看磁盘容量与当前可用空间' : currentSection.description}</p>
           </div>
           <Button
             className="settings__refresh"
             variant="outline"
             icon={<RefreshIcon />}
-            loading={loading || appsLoading || keysLoading}
-            onClick={() => void refreshAll()}
+            loading={activeSection === 'network' ? networkLoading : activeSection === 'power' ? powerLoading : activeSection === 'defaults' ? defaultsLoading : activeSection === 'audio' ? audioLoading : activeSection === 'display' ? displayLoading : isStoragePage ? storageLoading : loading || appsLoading || keysLoading}
+            onClick={() => {
+              if (activeSection === 'network') {
+                setNetworkLoading(true)
+                setNetworkRevision((value) => value + 1)
+              } else if (activeSection === 'power') {
+                setPowerLoading(true)
+                setPowerRevision((value) => value + 1)
+              } else if (activeSection === 'defaults') {
+                setDefaultsLoading(true)
+                setDefaultsRevision((value) => value + 1)
+              } else if (activeSection === 'audio') {
+                setAudioLoading(true)
+                setAudioRevision((value) => value + 1)
+              } else if (activeSection === 'display') {
+                setDisplayLoading(true)
+                setDisplayRevision((value) => value + 1)
+              } else if (isStoragePage) {
+                setStorageLoading(true)
+                setStorageRevision((value) => value + 1)
+              } else {
+                void refreshAll()
+              }
+            }}
           >
             刷新
           </Button>
@@ -1005,6 +1068,55 @@ export function App() {
         />
       )}
 
+
+        {activeSection === 'network' && (
+          <section className="settings__section" aria-label="网络">
+            <NetworkSettings key={networkRevision} onLoadingChange={setNetworkLoading} />
+          </section>
+        )}
+
+        {activeSection === 'power' && (
+          <section className="settings__section" aria-label="电源">
+            <PowerSettings key={powerRevision} onLoadingChange={setPowerLoading} />
+          </section>
+        )}
+
+        {activeSection === 'defaults' && (
+          <section className="settings__section" aria-label="默认应用">
+            <DefaultAppsSettings key={defaultsRevision} onLoadingChange={setDefaultsLoading} />
+          </section>
+        )}
+
+        {activeSection === 'audio' && (
+          <section className="settings__section" aria-label="声音">
+            <AudioSettings key={audioRevision} onLoadingChange={setAudioLoading} />
+          </section>
+        )}
+
+        {activeSection === 'display' && (
+          <section className="settings__section" aria-label="显示">
+            <DisplaySettings key={displayRevision} onLoadingChange={setDisplayLoading} />
+          </section>
+        )}
+
+        {activeSection === 'general' && (
+          <section className="settings__section" aria-label={isStoragePage ? '存储空间' : '通用'}>
+            {generalPage === 'overview' ? (
+              <Card className="settings__card settings__general-card">
+                <button className="settings__general-link" type="button" onClick={openStorage}>
+                  <span className="settings__general-icon"><HardDriveIcon /></span>
+                  <span className="settings__general-copy">
+                    <strong>存储空间</strong>
+                    <span>查看系统磁盘的已用空间与剩余容量</span>
+                  </span>
+                  <ChevronRightIcon />
+                </button>
+              </Card>
+            ) : (
+              <StorageSettings key={storageRevision} onLoadingChange={setStorageLoading} />
+            )}
+          </section>
+        )}
 
         {activeSection === 'about' && (
           <section className="settings__section" aria-label={currentSection.label}>

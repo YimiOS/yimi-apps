@@ -34,3 +34,6 @@ pub mod prelude {
     pub use crate::{Config, Error, Result, YimiApp, YimiWindow};
     pub use libadwaita::prelude::*;
 }
+
+/// Shared TDesign GTK primitives.
+pub use yimi_gtk as components;

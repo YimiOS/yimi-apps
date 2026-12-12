@@ -8,6 +8,7 @@ rust-version.workspace = true
 autobins = false
 
 [dependencies]
+libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 vte4 = { version = "0.10", features = ["v0_80", "gtk_v4_18"] }

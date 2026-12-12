@@ -36,8 +36,9 @@ pub fn confirm(
     let dialog = libadwaita::AlertDialog::new(Some(heading), Some(body));
     dialog.add_response("cancel", "取消");
     dialog.add_response("confirm", confirm_label);
-    dialog.set_default_response(Some("confirm"));
+    dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
+    yimi_gtk::style_confirmation_dialog(&dialog);
 
     let callback = Rc::new(on_confirm);
     dialog.connect_response(None, move |dialog: &libadwaita::AlertDialog, response| {
@@ -117,4 +118,30 @@ pub fn add_window_action(
             app.set_accels_for_action(&format!("win.{name}"), &[accel]);
         }
     }
+}
+
+/// Native tab behavior with the shared Yimi tab-strip appearance.
+pub fn tab_bar(view: &libadwaita::TabView) -> libadwaita::TabBar {
+    let bar = libadwaita::TabBar::new();
+    bar.set_view(Some(view));
+    bar.set_autohide(false);
+    bar.set_expand_tabs(false);
+    bar.add_css_class("yimi-tab-bar");
+    bar
+}
+
+/// Destructive confirmation defaults to cancel. Caller owns response handling.
+pub fn destructive_confirmation(
+    heading: &str,
+    body: &str,
+    confirm_label: &str,
+) -> libadwaita::AlertDialog {
+    let dialog = libadwaita::AlertDialog::new(Some(heading), Some(body));
+    dialog.add_response("cancel", "取消");
+    dialog.add_response("confirm", confirm_label);
+    dialog.set_response_appearance("confirm", libadwaita::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    yimi_gtk::style_confirmation_dialog(&dialog);
+    dialog
 }

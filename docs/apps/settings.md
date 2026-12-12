@@ -1,5 +1,7 @@
 # Yimi Settings 开发计划
 
+当前实现进度、验证记录及本机 KDE 功能对齐清单统一维护于 [设置开发进度](../../apps/settings/DEVELOPMENT.md)。本文保留架构与长期计划；历史勾选项不作为当前完成状态。
+
 > **2026-11-29**：Tauri 应用 UI 从 Semi 改为 **TDesign**（`tdesign-react` / `tdesign-icons-react`）；本文中的 Semi 组件名按 TDesign 对应组件理解。
 >
 > 状态：已有基础，待扩模块
@@ -8,6 +10,14 @@
 > 目录：`apps/settings/`（前端 `src/`，后端 `src-tauri/`）
 > app_id：`yimi-settings`（Tauri identifier `dev.yimi.settings`）
 > 关联：[总计划](../native-apps-plan.md) · [应用分册索引](README.md) · [CLAUDE.md](../../CLAUDE.md)
+
+## 通用与存储空间
+
+- 左侧“通用”进入概览，右侧“存储空间”打开二级页面；保留 TDesign 风格与返回导航。
+- 读取真实文件系统总量、已用、普通用户可用与系统保留空间；使用十进制容量单位。
+- 异步命令 `storage_info` 在线程池内执行只读 `statvfs`，不遍历目录；系统盘与用户目录属于同一文件系统时只展示一次。
+- 用户目录在独立文件系统时单独显示。提供加载、错误、刷新和低可用空间状态，未读取成功时不展示虚构容量。
+- 已验证容量换算及边界测试、根文件系统实际读取、原生窗口中的页面导航与刷新、前端检查及 release 构建。
 
 ## 当前 UI（2026-12-08）
 
